@@ -77,6 +77,12 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
+// Freezes --svh (see globals.css) before first paint. On touch devices it is
+// refreshed only when the width changes (rotation): LINE's in-app browser
+// changes the height on every frame while its toolbar slides, which made the
+// hero and invitation sections re-layout and the page jump mid-scroll.
+const FREEZE_SVH = `(function(){var d=document.documentElement,w=-1,touch=matchMedia("(pointer: coarse)").matches;function set(){if(touch&&innerWidth===w)return;w=innerWidth;d.style.setProperty("--svh",innerHeight/100+"px")}set();addEventListener("resize",set)})()`
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -95,6 +101,9 @@ export default function RootLayout({
         geist.variable,
       )}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: FREEZE_SVH }} />
+      </head>
       <body suppressHydrationWarning>
         <ThemeProvider>{children}</ThemeProvider>
       </body>

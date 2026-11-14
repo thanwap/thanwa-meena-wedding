@@ -155,6 +155,12 @@
   --font-display: "Cormorant Garamond", var(--font-taviraj), var(--font-cormorant);
   --font-label:   "Josefin Sans", var(--font-taviraj), var(--font-josefin);
   --font-thai:    var(--font-taviraj);
+
+  /* 1% of the small viewport height. In-app browsers (LINE on iOS) resize
+     the web view on every frame of their toolbar animation and svh follows,
+     so the script in app/layout.tsx freezes this to px at load. Landing
+     layout must size against this, never raw svh. */
+  --svh: 1svh;
 }
 
 /* Cormorant defaults to old-style figures (1 → "I", 0 → "o"); use lining
@@ -438,11 +444,11 @@ body { font-variant-numeric: lining-nums; }
 /* Scroll distance the scene plays over, below the pinned stage. A real
    element, not padding: sticky only travels within the parent's content box */
 .inv-runway {
-  height: 120svh;
+  height: calc(var(--svh) * 120);
 }
 .inv-stage {
   /* height budget: padding + heading + button + gaps + fixed menu; the scene is 1.42× the card width */
-  --card-w: min(84vw, 360px, calc((100svh - 352px) * 0.7));
+  --card-w: min(84vw, 360px, calc((var(--svh) * 100 - 352px) * 0.7));
   /* fixed menu the stage centres around (read by the component) */
   --stage-inset-top: 0px;
   --stage-inset-bottom: 80px;
@@ -478,7 +484,7 @@ body { font-variant-numeric: lining-nums; }
 }
 @media (min-width: 1024px) {
   .inv-stage {
-    --card-w: min(400px, calc((100svh - 350px) * 0.7));
+    --card-w: min(400px, calc((var(--svh) * 100 - 350px) * 0.7));
     --stage-inset-top: 45px;
     --stage-inset-bottom: 0px;
   }

@@ -194,7 +194,7 @@ export default async function Page() {
           ══════════════════════════════ */}
       <section
         id="hero"
-        className="relative overflow-hidden lg:grid lg:min-h-svh lg:grid-cols-[auto_minmax(0,540px)] lg:grid-rows-[1fr_auto_auto_1fr] lg:items-center lg:justify-center lg:gap-x-20 lg:px-12 lg:pt-24 lg:pb-16"
+        className="relative overflow-hidden lg:grid lg:min-h-[calc(var(--svh)*100)] lg:grid-cols-[auto_minmax(0,540px)] lg:grid-rows-[1fr_auto_auto_1fr] lg:items-center lg:justify-center lg:gap-x-20 lg:px-12 lg:pt-24 lg:pb-16"
       >
         {/* Desktop ambient backdrop — blurred still of the reel washed into ivory.
             blur-3xl hides the detail, so a small variant is plenty */}
@@ -225,7 +225,7 @@ export default async function Page() {
         />
 
         {/* Reel — full-bleed on mobile, framed 9:16 card on desktop */}
-        <div className="relative h-svh w-full lg:row-span-4 lg:h-[min(80svh,880px)] lg:w-auto lg:aspect-[9/16]">
+        <div className="relative h-[calc(var(--svh)*100)] w-full lg:row-span-4 lg:h-[min(calc(var(--svh)*80),880px)] lg:w-auto lg:aspect-[9/16]">
           {/* Offset decorative border (desktop) */}
           <div
             aria-hidden
@@ -240,7 +240,7 @@ export default async function Page() {
           <div className="relative h-full w-full overflow-hidden [clip-path:inset(0)] lg:shadow-[0_30px_60px_-24px_rgba(72,84,64,0.45)]">
             <HeroVideo
               className="object-cover"
-              buttonClassName="absolute right-4 bottom-[27svh] z-10 lg:bottom-4"
+              buttonClassName="absolute right-4 bottom-[calc(var(--svh)*27)] z-10 lg:bottom-4"
             />
             {/* Mobile scrims: darken the sky behind the logo, fade the foot into the page */}
             <div
@@ -257,7 +257,7 @@ export default async function Page() {
         </div>
 
         {/* Names — wedding logo (white over the reel on mobile, ink and centred beside it on desktop) */}
-        <h1 className="hero-2 absolute inset-x-0 top-[max(5svh,32px)] z-20 flex justify-center px-6 lg:static lg:col-start-2 lg:row-start-2 lg:px-0">
+        <h1 className="hero-2 absolute inset-x-0 top-[max(calc(var(--svh)*5),32px)] z-20 flex justify-center px-6 lg:static lg:col-start-2 lg:row-start-2 lg:px-0">
           <span className="sr-only">Meena &amp; Thanwa</span>
           {/* Soft shade behind the white logo — a gradient, not a CSS filter: iOS Safari
               drew the old brightness/invert/drop-shadow stack as a visible rectangle */}
@@ -271,7 +271,7 @@ export default async function Page() {
           </span>
         </h1>
 
-        <div className="relative z-20 -mt-[22svh] flex flex-col items-center px-6 pb-16 text-center lg:col-start-2 lg:row-start-3 lg:mt-0 lg:px-0 lg:pb-0">
+        <div className="relative z-20 -mt-[calc(var(--svh)*22)] flex flex-col items-center px-6 pb-16 text-center lg:col-start-2 lg:row-start-3 lg:mt-0 lg:px-0 lg:pb-0">
           {/* Date + hashtag */}
           <div className="hero-4 space-y-3 lg:mt-10">
             {/* Same face and size as the countdown digits */}
