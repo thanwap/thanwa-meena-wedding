@@ -60,7 +60,7 @@ Freeze the viewport height the landing page lays out against.
 - [x] Safari/desktop layout unchanged (hero, invitation scene at 390 px and
       1280 px wide).
 - [x] `npm run lint && npm test && npm run build`.
-- [ ] After deploy: on the iPhone in LINE, scroll the landing page and type in
+- [x] After deploy: on the iPhone in LINE, scroll the landing page and type in
       the RSVP name field. If typing still bounces, capture the
       `/debug-viewport` log for the input-focus step.
-- [ ] Once confirmed fixed: delete `app/debug-viewport/`.
+- [x] Once confirmed fixed: delete `app/debug-viewport/`.
