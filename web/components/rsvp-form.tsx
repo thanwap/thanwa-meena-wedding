@@ -179,7 +179,7 @@ export function RSVPForm() {
           {/* Name */}
           <div>
             <label style={LABEL} htmlFor="rsvp-name">
-              ชื่อ-นามสกุล
+              ชื่อ-นามสกุล หรือ ชื่อที่บ่าวสาวเรียก
             </label>
             <input
               id="rsvp-name"
@@ -187,7 +187,7 @@ export function RSVPForm() {
               type="text"
               required
               className="rsvp-input"
-              placeholder="กรอกชื่อ-นามสกุล"
+              placeholder="กรอกชื่อ-นามสกุล หรือ ชื่อที่บ่าวสาวเรียก"
               value={form.name}
               onChange={(e) =>
                 setForm((f) => ({ ...f, name: e.target.value }))
