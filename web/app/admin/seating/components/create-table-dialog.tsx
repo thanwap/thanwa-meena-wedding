@@ -25,12 +25,22 @@ interface CreateTableDialogProps {
     capacity: number
     shape: string
   }) => void
+  /** Controlled mode — when provided, the "Add Table" trigger button is not rendered */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function CreateTableDialog({ onCreateTable }: CreateTableDialogProps) {
-  const [open, setOpen] = useState(false)
+export function CreateTableDialog({
+  onCreateTable,
+  open: controlledOpen,
+  onOpenChange,
+}: CreateTableDialogProps) {
+  const isControlled = controlledOpen !== undefined
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = isControlled ? controlledOpen : internalOpen
+  const setOpen = isControlled ? (onOpenChange ?? (() => {})) : setInternalOpen
   const [name, setName] = useState("")
-  const [capacity, setCapacity] = useState("10")
+  const [capacity, setCapacity] = useState("8")
   const [shape, setShape] = useState("circle")
 
   function handleSubmit(e: React.FormEvent) {
@@ -38,16 +48,16 @@ export function CreateTableDialog({ onCreateTable }: CreateTableDialogProps) {
     if (!name.trim()) return
     onCreateTable({ name: name.trim(), capacity: Number(capacity), shape })
     setName("")
-    setCapacity("10")
+    setCapacity("8")
     setShape("circle")
     setOpen(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm" />}>
-        Add Table
-      </DialogTrigger>
+      {!isControlled && (
+        <DialogTrigger render={<Button size="sm" />}>Add Table</DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add Table</DialogTitle>

@@ -31,6 +31,9 @@ export const DraggableTable = memo(function DraggableTable({
   return (
     <div
       ref={ref}
+      data-seating-table
+      // Keep the canvas "Add table here" menu to empty space only
+      onContextMenu={(e) => e.stopPropagation()}
       style={{
         position: "absolute",
         left: table.positionX,

@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
 import { SeatingToolbar } from "./seating-toolbar"
 import { GuestSidebar } from "./guest-sidebar"
-import { SeatingCanvas } from "./seating-canvas"
+import { SeatingCanvas, clampZoom } from "./seating-canvas"
 import { EditTableDialog } from "./edit-table-dialog"
+import { CreateTableDialog } from "./create-table-dialog"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
 import {
   createTable,
@@ -30,6 +31,11 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   )
   const [selectedGuestIds, setSelectedGuestIds] = useState<Set<number>>(new Set())
   const [editingTable, setEditingTable] = useState<WeddingTableDto | null>(null)
+  const [zoom, setZoom] = useState(1)
+  // Canvas point picked via right-click → "Add table here"
+  const [addTableAt, setAddTableAt] = useState<{ x: number; y: number } | null>(
+    null,
+  )
   const [, startTransition] = useTransition()
   const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingPositions = useRef<Map<number, { x: number; y: number }>>(
@@ -103,8 +109,9 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
       if (!table) return
 
       const delta = transform as { x: number; y: number }
-      const newX = Math.max(0, table.positionX + delta.x)
-      const newY = Math.max(0, table.positionY + delta.y)
+      // Drag delta is in screen pixels — convert to canvas units
+      const newX = Math.max(0, Math.round(table.positionX + delta.x / zoom))
+      const newY = Math.max(0, Math.round(table.positionY + delta.y / zoom))
 
       setTables((prev) =>
         prev.map((t) =>
@@ -127,15 +134,26 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
     }
   }
 
-  function handleCreateTable(data: {
-    name: string
-    capacity: number
-    shape: string
-  }) {
+  function handleCreateTable(
+    data: { name: string; capacity: number; shape: string },
+    // Canvas point the table should be centred on (default: API's position)
+    center?: { x: number; y: number } | null,
+  ) {
     startTransition(async () => {
       try {
-        const newTable = await createTable(data)
-        setTables((prev) => [...prev, newTable])
+        let newTable = await createTable(data)
+        if (center) {
+          // Table sizes match droppable-table.tsx: circle 256×256, rectangle 320×160
+          const [w, h] = newTable.shape === "circle" ? [256, 256] : [320, 160]
+          const positionX = Math.max(0, Math.round(center.x - w / 2))
+          const positionY = Math.max(0, Math.round(center.y - h / 2))
+          newTable = { ...newTable, positionX, positionY }
+          updateTablePosition(newTable.id, positionX, positionY).catch(() => {
+            toast.error("Failed to save table position")
+          })
+        }
+        const created = newTable
+        setTables((prev) => [...prev, created])
         toast.success(`Created ${data.name}`)
       } catch {
         toast.error("Failed to create table")
@@ -272,6 +290,10 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
       <SeatingToolbar
         totalGuests={totalGuests}
         assignedGuests={assignedGuests}
+        zoom={zoom}
+        onZoomIn={() => setZoom((z) => clampZoom(z + 0.1))}
+        onZoomOut={() => setZoom((z) => clampZoom(z - 0.1))}
+        onZoomReset={() => setZoom(1)}
         onCreateTable={handleCreateTable}
         isSuperAdmin={isSuperAdmin}
       />
@@ -286,6 +308,9 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
           />
           <SeatingCanvas
             tables={tables}
+            zoom={zoom}
+            onZoomChange={setZoom}
+            onAddTableAt={setAddTableAt}
             onUnassignGuest={handleUnassignGuest}
             onEditTable={setEditingTable}
             onDeleteTable={handleDeleteTable}
@@ -331,6 +356,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
                 const isCircle = table.shape === "circle"
                 return (
                   <div
+                    style={{ zoom }}
                     className={`pointer-events-none flex cursor-grabbing flex-col items-center justify-start border-2 border-gray-400 bg-white shadow-2xl rotate-1 ${
                       isCircle
                         ? "h-64 w-64 rounded-full p-6"
@@ -365,6 +391,13 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
           </DragOverlay>
         </DragDropProvider>
       </div>
+      <CreateTableDialog
+        open={addTableAt !== null}
+        onOpenChange={(open) => {
+          if (!open) setAddTableAt(null)
+        }}
+        onCreateTable={(data) => handleCreateTable(data, addTableAt)}
+      />
       <EditTableDialog
         table={editingTable}
         onClose={() => setEditingTable(null)}
