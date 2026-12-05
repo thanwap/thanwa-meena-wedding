@@ -9,6 +9,10 @@ import { GuestSidebar } from "./guest-sidebar"
 import { SeatingCanvas, clampZoom } from "./seating-canvas"
 import { EditTableDialog } from "./edit-table-dialog"
 import { CreateTableDialog } from "./create-table-dialog"
+import {
+  ConfirmTableActionDialog,
+  type TableAction,
+} from "./confirm-table-action-dialog"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
 import {
   alignTables,
@@ -50,6 +54,23 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   const [followOffset, setFollowOffset] = useState<{ x: number; y: number } | null>(
     null,
   )
+  // Clear / Delete wait for confirmation in a dialog. The table is kept as a
+  // snapshot (and `open` toggled separately) so the text stays put while the
+  // dialog animates closed.
+  const [confirmAction, setConfirmAction] = useState<{
+    action: TableAction
+    table: WeddingTableDto
+    open: boolean
+  } | null>(null)
+
+  function requestTableAction(action: TableAction, tableId: number) {
+    const table = tables.find((t) => t.id === tableId)
+    if (table) setConfirmAction({ action, table, open: true })
+  }
+
+  function closeTableAction() {
+    setConfirmAction((prev) => (prev ? { ...prev, open: false } : prev))
+  }
   const [, startTransition] = useTransition()
   const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingPositions = useRef<Map<number, { x: number; y: number }>>(
@@ -414,8 +435,8 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
             onAddTableAt={setAddTableAt}
             onUnassignGuest={handleUnassignGuest}
             onEditTable={setEditingTable}
-            onDeleteTable={handleDeleteTable}
-            onClearTable={handleClearTable}
+            onDeleteTable={(tableId) => requestTableAction("delete", tableId)}
+            onClearTable={(tableId) => requestTableAction("clear", tableId)}
             isSuperAdmin={isSuperAdmin}
             selectedTableIds={selectedTableIds}
             followOffset={followOffset}
@@ -511,6 +532,19 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
           if (!open) setAddTableAt(null)
         }}
         onCreateTable={(data) => handleCreateTable(data, addTableAt)}
+      />
+      <ConfirmTableActionDialog
+        open={confirmAction?.open ?? false}
+        action={confirmAction?.action ?? "delete"}
+        table={confirmAction?.table ?? null}
+        onCancel={closeTableAction}
+        onConfirm={() => {
+          if (!confirmAction?.open) return
+          const id = confirmAction.table.id
+          if (confirmAction.action === "delete") handleDeleteTable(id)
+          else handleClearTable(id)
+          closeTableAction()
+        }}
       />
       <EditTableDialog
         table={editingTable}
