@@ -47,7 +47,7 @@ export const DroppableTable = memo(function DroppableTable({
       }`}
     >
       <div className="mb-1 flex w-full items-center justify-center gap-1">
-        <span className="truncate text-xs font-semibold">{table.name}</span>
+        <span className="min-w-0 text-center text-xs font-semibold leading-tight break-words">{table.name}</span>
         <Badge
           variant={isFull ? "destructive" : "secondary"}
           className="ml-1 text-[10px]"
