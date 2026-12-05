@@ -242,6 +242,8 @@ public class RsvpService : IRsvpService
 
         rsvp.DeletedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        // Seated guests of a deleted RSVP would otherwise keep holding seats.
+        await _seating.DeleteGuestsByRsvpAsync(rsvp.Id);
         return true;
     }
 
@@ -280,6 +282,8 @@ public class RsvpService : IRsvpService
         foreach (var r in rsvps)
             r.DeletedAt = now;
         await _db.SaveChangesAsync();
+        foreach (var r in rsvps)
+            await _seating.DeleteGuestsByRsvpAsync(r.Id);
         return rsvps.Count;
     }
 

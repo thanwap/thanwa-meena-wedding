@@ -55,19 +55,25 @@ export async function deleteTable(id: number): Promise<void> {
   revalidatePath("/admin/seating")
 }
 
+export type UpdateGuestResult =
+  | { ok: true; guest: GuestDto }
+  | { ok: false; error: string }
+
+// Returns the API's error instead of throwing: a thrown server-action error
+// reaches the client in production as a bare digest, hiding why it failed.
 export async function updateGuest(
   id: number,
   data: { name?: string; tableId?: number },
-): Promise<GuestDto> {
+): Promise<UpdateGuestResult> {
   const res = await adminFetch(`/api/seating/guests/${id}`, {
     method: "PATCH",
     body: JSON.stringify(data),
   })
   if (!res.ok) {
-    const body = await res.text().catch(() => "")
-    throw new Error(`Failed to update guest: ${res.status} ${body}`)
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    return { ok: false, error: body?.error ?? `Failed to update guest (${res.status})` }
   }
-  return res.json()
+  return { ok: true, guest: await res.json() }
 }
 
 export async function unassignGuest(id: number): Promise<void> {

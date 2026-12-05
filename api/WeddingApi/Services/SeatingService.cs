@@ -195,13 +195,19 @@ public class SeatingService : ISeatingService
         if (request.TableId.HasValue)
         {
             var table = await _db.WeddingTables
-                .Include(t => t.Guests)
                 .FirstOrDefaultAsync(t => t.Id == request.TableId.Value);
 
             if (table is null)
                 throw new ArgumentException($"Table {request.TableId.Value} not found.");
 
-            if (table.Guests.Count >= table.Capacity)
+            // Count the guests the seating chart shows: skip guests of soft-deleted
+            // RSVPs (the Rsvps set applies the DeletedAt filter) and this guest itself.
+            var seated = await _db.Guests.CountAsync(g =>
+                g.TableId == table.Id
+                && g.Id != guest.Id
+                && _db.Rsvps.Any(r => r.Id == g.RsvpId));
+
+            if (seated >= table.Capacity)
                 throw new InvalidOperationException("Table is at full capacity.");
 
             guest.TableId = table.Id;

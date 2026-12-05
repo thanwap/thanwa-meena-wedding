@@ -97,6 +97,51 @@ public class RsvpServiceTests
         Assert.NotNull(deleted.DeletedAt);
     }
 
+    private static WeddingApi.Entities.Rsvp AddRsvp(AppDbContext db, string name)
+    {
+        var rsvp = new WeddingApi.Entities.Rsvp
+        {
+            Name = name,
+            GuestCount = 1,
+            Attending = true,
+            Status = "pending",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        db.Rsvps.Add(rsvp);
+        return rsvp;
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RemovesTheRsvpsGuests()
+    {
+        using var db = CreateInMemoryDb();
+        var seating = new Mock<ISeatingService>();
+        var service = new RsvpService(db, seating.Object);
+        var rsvp = AddRsvp(db, "Meena T");
+        await db.SaveChangesAsync();
+
+        await service.DeleteAsync(rsvp.Id);
+
+        seating.Verify(s => s.DeleteGuestsByRsvpAsync(rsvp.Id), Times.Once);
+    }
+
+    [Fact]
+    public async Task BatchDeleteAsync_RemovesEachRsvpsGuests()
+    {
+        using var db = CreateInMemoryDb();
+        var seating = new Mock<ISeatingService>();
+        var service = new RsvpService(db, seating.Object);
+        var a = AddRsvp(db, "A");
+        var b = AddRsvp(db, "B");
+        await db.SaveChangesAsync();
+
+        await service.BatchDeleteAsync([a.Id, b.Id]);
+
+        seating.Verify(s => s.DeleteGuestsByRsvpAsync(a.Id), Times.Once);
+        seating.Verify(s => s.DeleteGuestsByRsvpAsync(b.Id), Times.Once);
+    }
+
     [Fact]
     public void GetStats_ComputesCorrectTotals_FromMixedList()
     {

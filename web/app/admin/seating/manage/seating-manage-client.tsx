@@ -100,7 +100,11 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
   function handleAssignGuest(guest: GuestDto, tableId: number) {
     startTransition(async () => {
       try {
-        await updateGuest(guest.id, { tableId })
+        const result = await updateGuest(guest.id, { tableId })
+        if (!result.ok) {
+          toast.error(result.error)
+          return
+        }
         toast.success(`"${guest.name}" added to table.`)
         refresh()
       } catch (e) {

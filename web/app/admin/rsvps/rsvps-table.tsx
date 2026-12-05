@@ -63,14 +63,19 @@ const STATUS_LABELS: Record<RsvpStatus, string> = {
 // ── Stats bar ───────────────────────────────────────────────────────────────
 
 function StatsBar({ stats }: { stats: RsvpStatsDto }) {
-  const cards = [
+  const cards: { label: string; value: string; hint?: string }[] = [
     { label: "Total RSVPs", value: String(stats.total) },
     { label: "Cancelled", value: String(stats.cancelled) },
-    { label: "Total Guests", value: `${stats.totalGuests} (${stats.confirmedGuests})` },
+    {
+      label: "Total Guests",
+      value: String(stats.totalGuests),
+      // An RSVP turns "confirmed" only once every one of its guests has a table
+      hint: `${stats.confirmedGuests} fully seated (all of their party has a table)`,
+    },
   ]
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-      {cards.map(({ label, value }) => (
+      {cards.map(({ label, value, hint }) => (
         <Card key={label}>
           <CardHeader className="pb-2">
             <CardTitle className="text-muted-foreground text-sm font-medium">
@@ -79,6 +84,7 @@ function StatsBar({ stats }: { stats: RsvpStatsDto }) {
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold">{value}</p>
+            {hint && <p className="text-muted-foreground mt-1 text-xs">{hint}</p>}
           </CardContent>
         </Card>
       ))}

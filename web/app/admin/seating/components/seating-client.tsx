@@ -221,10 +221,27 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         )
         setSelectedGuestIds(new Set())
 
+        // Put a guest back in the unassigned list if the API refuses the seat
+        const revert = (g: GuestDto, message: string) => {
+          toast.error(`${g.name}: ${message}`)
+          setTables((prev) =>
+            prev.map((t) =>
+              t.id === tableId
+                ? { ...t, guests: t.guests.filter((tg) => tg.id !== g.id) }
+                : t,
+            ),
+          )
+          setUnassigned((prev) =>
+            prev.some((u) => u.id === g.id) ? prev : [...prev, g],
+          )
+        }
+
         for (const g of guestsToAssign) {
-          updateGuest(g.id, { tableId }).catch(() => {
-            toast.error("Failed to save — please reload")
-          })
+          updateGuest(g.id, { tableId })
+            .then((result) => {
+              if (!result.ok) revert(g, result.error)
+            })
+            .catch(() => revert(g, "Failed to save — please reload"))
         }
       }
     }
