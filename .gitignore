@@ -12,3 +12,6 @@ Thumbs.db
 
 # Playwright MCP screenshots / logs
 .playwright-mcp/
+
+# Local database backups (contain guest PII)
+/backups/

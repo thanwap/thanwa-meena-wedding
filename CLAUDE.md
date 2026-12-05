@@ -202,6 +202,13 @@ Seeder prints a clearly-bannered credentials table at the end.
 
 ---
 
+## Backing up production DB
+
+See [`docs/database-backup.md`](./docs/database-backup.md) — read-only `pg_dump`
+via the `postgres:17` Docker image into gitignored `backups/`.
+
+---
+
 ## Deploy flow
 
 1. Merge/push to `main`.
