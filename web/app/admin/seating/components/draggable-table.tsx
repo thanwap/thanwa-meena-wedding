@@ -12,6 +12,11 @@ interface DraggableTableProps {
   onDeleteTable: (tableId: number) => void
   onClearTable: (tableId: number) => void
   isSuperAdmin?: boolean
+  selected?: boolean
+  /** Live offset (canvas units) while another selected table is being dragged */
+  followOffset?: { x: number; y: number } | null
+  /** Shift/⌘ + click toggles this table in the selection */
+  onToggleSelect?: (tableId: number) => void
 }
 
 export const DraggableTable = memo(function DraggableTable({
@@ -21,6 +26,9 @@ export const DraggableTable = memo(function DraggableTable({
   onDeleteTable,
   onClearTable,
   isSuperAdmin = false,
+  selected = false,
+  followOffset = null,
+  onToggleSelect,
 }: DraggableTableProps) {
   const { ref, isDragging } = useDraggable({
     id: `move-table-${table.id}`,
@@ -34,12 +42,23 @@ export const DraggableTable = memo(function DraggableTable({
       data-seating-table
       // Keep the canvas "Add table here" menu to empty space only
       onContextMenu={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (!isSuperAdmin || !(e.shiftKey || e.metaKey || e.ctrlKey)) return
+        // Ignore clicks on the table's own buttons (edit, delete, unassign…)
+        if ((e.target as HTMLElement).closest("button")) return
+        e.preventDefault()
+        onToggleSelect?.(table.id)
+      }}
       style={{
         position: "absolute",
         left: table.positionX,
         top: table.positionY,
         cursor: isSuperAdmin ? "grab" : "default",
         opacity: isDragging ? 0.5 : 1,
+        transform: followOffset
+          ? `translate(${followOffset.x}px, ${followOffset.y}px)`
+          : undefined,
+        zIndex: selected ? 1 : undefined,
       }}
     >
       <DroppableTable
@@ -49,6 +68,7 @@ export const DraggableTable = memo(function DraggableTable({
         onDeleteTable={onDeleteTable}
         onClearTable={onClearTable}
         isSuperAdmin={isSuperAdmin}
+        selected={selected}
       />
     </div>
   )

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/context-menu"
 import { DraggableTable } from "./draggable-table"
 import type { WeddingTableDto } from "../types"
+import { rectFromPoints, tablesInRect, type Rect } from "../lib/table-geometry"
 
 export const CANVAS_WIDTH = 4800
 export const CANVAS_HEIGHT = 3600
@@ -31,7 +32,22 @@ interface SeatingCanvasProps {
   onDeleteTable: (tableId: number) => void
   onClearTable: (tableId: number) => void
   isSuperAdmin?: boolean
+  /** Multi-table selection (super admin) */
+  selectedTableIds?: ReadonlySet<number>
+  /** Live offset for selected tables that follow the one being dragged */
+  followOffset?: { x: number; y: number } | null
+  /** The selected table being dragged — it is shown by the drag overlay instead */
+  draggingTableId?: number | null
+  onToggleSelectTable?: (tableId: number) => void
+  /** Shift + drag box on empty space — adds these tables to the selection */
+  onSelectTables?: (tableIds: number[]) => void
+  /** Plain click on empty space */
+  onClearSelection?: () => void
 }
+
+const EMPTY_SELECTION: ReadonlySet<number> = new Set()
+// Pointer travel (px) below which a press on empty space counts as a click
+const CLICK_SLOP = 4
 
 export function SeatingCanvas({
   tables,
@@ -43,6 +59,12 @@ export function SeatingCanvas({
   onDeleteTable,
   onClearTable,
   isSuperAdmin = false,
+  selectedTableIds = EMPTY_SELECTION,
+  followOffset = null,
+  draggingTableId = null,
+  onToggleSelectTable,
+  onSelectTables,
+  onClearSelection,
 }: SeatingCanvasProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const prevZoom = useRef(zoom)
@@ -86,14 +108,27 @@ export function SeatingCanvas({
     return () => el.removeEventListener("wheel", handleWheel)
   }, [onZoomChange])
 
-  // Drag on the canvas background to pan (mouse only — touch scrolls natively)
+  // Drag on the canvas background to pan (mouse only — touch scrolls natively).
+  // Shift + drag on the background draws a selection box instead (super admin).
   const [isPanning, setIsPanning] = useState(false)
   const panStart = useRef<{
     x: number
     y: number
     left: number
     top: number
+    moved: boolean
   } | null>(null)
+  const marqueeStart = useRef<{ x: number; y: number } | null>(null)
+  const [marquee, setMarquee] = useState<Rect | null>(null)
+
+  /** Pointer position in canvas units */
+  function toCanvasPoint(el: HTMLDivElement, clientX: number, clientY: number) {
+    const rect = el.getBoundingClientRect()
+    return {
+      x: (clientX - rect.left + el.scrollLeft) / zoom,
+      y: (clientY - rect.top + el.scrollTop) / zoom,
+    }
+  }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     const el = scrollRef.current
@@ -109,28 +144,62 @@ export function SeatingCanvas({
     )
       return
 
+    el.setPointerCapture(e.pointerId)
+
+    if (isSuperAdmin && e.shiftKey) {
+      const p = toCanvasPoint(el, e.clientX, e.clientY)
+      marqueeStart.current = p
+      setMarquee({ x: p.x, y: p.y, width: 0, height: 0 })
+      return
+    }
+
     panStart.current = {
       x: e.clientX,
       y: e.clientY,
       left: el.scrollLeft,
       top: el.scrollTop,
+      moved: false,
     }
-    el.setPointerCapture(e.pointerId)
     setIsPanning(true)
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const el = scrollRef.current
+    if (!el) return
+
+    if (marqueeStart.current) {
+      setMarquee(
+        rectFromPoints(marqueeStart.current, toCanvasPoint(el, e.clientX, e.clientY)),
+      )
+      return
+    }
+
     const start = panStart.current
-    if (!el || !start) return
-    el.scrollLeft = start.left - (e.clientX - start.x)
-    el.scrollTop = start.top - (e.clientY - start.y)
+    if (!start) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (Math.abs(dx) > CLICK_SLOP || Math.abs(dy) > CLICK_SLOP) start.moved = true
+    el.scrollLeft = start.left - dx
+    el.scrollTop = start.top - dy
   }
 
-  function handlePointerEnd() {
-    if (!panStart.current) return
+  function handlePointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    if (marqueeStart.current) {
+      marqueeStart.current = null
+      const box = marquee
+      setMarquee(null)
+      if (e.type === "pointerup" && box && (box.width > 0 || box.height > 0)) {
+        const ids = tablesInRect(tables, box)
+        if (ids.length > 0) onSelectTables?.(ids)
+      }
+      return
+    }
+
+    const start = panStart.current
+    if (!start) return
     panStart.current = null
     setIsPanning(false)
+    if (e.type === "pointerup" && !start.moved) onClearSelection?.()
   }
 
   // Canvas point under the cursor at the last right-click
@@ -139,11 +208,7 @@ export function SeatingCanvas({
   function handleContextMenu(e: React.MouseEvent<HTMLDivElement>) {
     const el = scrollRef.current
     if (!el) return
-    const rect = el.getBoundingClientRect()
-    contextPoint.current = {
-      x: (e.clientX - rect.left + el.scrollLeft) / zoom,
-      y: (e.clientY - rect.top + el.scrollTop) / zoom,
-    }
+    contextPoint.current = toCanvasPoint(el, e.clientX, e.clientY)
   }
 
   const scroller = (
@@ -154,7 +219,11 @@ export function SeatingCanvas({
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       className={`relative flex-1 overflow-auto ${
-        isPanning ? "cursor-grabbing select-none" : "cursor-grab"
+        marquee
+          ? "cursor-crosshair select-none"
+          : isPanning
+            ? "cursor-grabbing select-none"
+            : "cursor-grab"
       }`}
       style={{
         backgroundImage:
@@ -191,8 +260,30 @@ export function SeatingCanvas({
               onDeleteTable={onDeleteTable}
               onClearTable={onClearTable}
               isSuperAdmin={isSuperAdmin}
+              selected={selectedTableIds.has(table.id)}
+              followOffset={
+                followOffset &&
+                selectedTableIds.has(table.id) &&
+                table.id !== draggingTableId
+                  ? followOffset
+                  : null
+              }
+              onToggleSelect={onToggleSelectTable}
             />
           ))}
+          {marquee && (
+            <div
+              className="pointer-events-none absolute border-blue-500 bg-blue-500/10"
+              style={{
+                left: marquee.x,
+                top: marquee.y,
+                width: marquee.width,
+                height: marquee.height,
+                borderWidth: 1 / zoom,
+                borderStyle: "dashed",
+              }}
+            />
+          )}
         </div>
         {tables.length === 0 && (
           <div className="text-muted-foreground flex h-full items-center justify-center">

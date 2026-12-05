@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition, useRef } from "react"
+import { useEffect, useState, useTransition, useRef } from "react"
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
@@ -10,6 +10,7 @@ import { SeatingCanvas, clampZoom } from "./seating-canvas"
 import { EditTableDialog } from "./edit-table-dialog"
 import { CreateTableDialog } from "./create-table-dialog"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
+import { clampGroupDelta, moveTables } from "../lib/table-geometry"
 import {
   createTable,
   updateTable,
@@ -36,6 +37,13 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   const [addTableAt, setAddTableAt] = useState<{ x: number; y: number } | null>(
     null,
   )
+  // Multi-table move (super admin): selection, the selected table being
+  // dragged, and the live offset the rest of the selection follows
+  const [selectedTableIds, setSelectedTableIds] = useState<Set<number>>(new Set())
+  const [groupDragTableId, setGroupDragTableId] = useState<number | null>(null)
+  const [followOffset, setFollowOffset] = useState<{ x: number; y: number } | null>(
+    null,
+  )
   const [, startTransition] = useTransition()
   const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingPositions = useRef<Map<number, { x: number; y: number }>>(
@@ -46,8 +54,77 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
     unassigned.length + tables.reduce((s, t) => s + t.guests.length, 0)
   const assignedGuests = tables.reduce((s, t) => s + t.guests.length, 0)
 
+  // Esc clears the table selection
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setSelectedTableIds(new Set())
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [])
+
+  function handleToggleTableSelect(tableId: number) {
+    setSelectedTableIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(tableId)) next.delete(tableId)
+      else next.add(tableId)
+      return next
+    })
+  }
+
+  function handleSelectTables(ids: number[]) {
+    setSelectedTableIds((prev) => new Set([...prev, ...ids]))
+  }
+
+  function handleClearTableSelection() {
+    setSelectedTableIds((prev) => (prev.size === 0 ? prev : new Set()))
+  }
+
+  /** Debounced fire-and-forget: collect moves, flush after 400ms of inactivity */
+  function queuePositionSave(moves: Map<number, { x: number; y: number }>) {
+    for (const [id, pos] of moves) pendingPositions.current.set(id, pos)
+    if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current)
+    positionSaveTimer.current = setTimeout(() => {
+      const entries = Array.from(pendingPositions.current.entries())
+      pendingPositions.current.clear()
+      for (const [id, pos] of entries) {
+        updateTablePosition(id, pos.x, pos.y).catch(() => {
+          toast.error("Failed to save table position")
+        })
+      }
+    }, 400)
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function handleDragStart(event: any) {
+    const data = event.operation?.source?.data as
+      | { type: string; tableId?: number }
+      | undefined
+    if (data?.type !== "table-move" || !data.tableId) return
+
+    if (selectedTableIds.has(data.tableId) && selectedTableIds.size > 1) {
+      setGroupDragTableId(data.tableId)
+    } else {
+      // Dragging a table outside the selection moves just that table
+      handleClearTableSelection()
+    }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function handleDragMove(event: any) {
+    if (groupDragTableId === null) return
+    const t = event.operation?.transform as { x: number; y: number } | undefined
+    if (!t) return
+    // Drag delta is in screen pixels — convert to canvas units
+    const d = clampGroupDelta(tables, selectedTableIds, t.x / zoom, t.y / zoom)
+    setFollowOffset({ x: d.dx, y: d.dy })
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function handleDragEnd(event: any) {
+    const groupTableId = groupDragTableId
+    setGroupDragTableId(null)
+    setFollowOffset(null)
     if (event.canceled) return
 
     const { source, target, transform } = event.operation
@@ -109,28 +186,18 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
       if (!table) return
 
       const delta = transform as { x: number; y: number }
-      // Drag delta is in screen pixels — convert to canvas units
-      const newX = Math.max(0, Math.round(table.positionX + delta.x / zoom))
-      const newY = Math.max(0, Math.round(table.positionY + delta.y / zoom))
+      // Group drag moves the whole selection; otherwise just this table.
+      // Drag delta is in screen pixels — convert to canvas units.
+      const ids = groupTableId === tableId ? selectedTableIds : new Set([tableId])
+      const moves = moveTables(tables, ids, delta.x / zoom, delta.y / zoom)
 
       setTables((prev) =>
-        prev.map((t) =>
-          t.id === tableId ? { ...t, positionX: newX, positionY: newY } : t,
-        ),
+        prev.map((t) => {
+          const pos = moves.get(t.id)
+          return pos ? { ...t, positionX: pos.x, positionY: pos.y } : t
+        }),
       )
-
-      // Debounced fire-and-forget: collect moves, flush after 400ms of inactivity
-      pendingPositions.current.set(tableId, { x: newX, y: newY })
-      if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current)
-      positionSaveTimer.current = setTimeout(() => {
-        const entries = Array.from(pendingPositions.current.entries())
-        pendingPositions.current.clear()
-        for (const [id, pos] of entries) {
-          updateTablePosition(id, pos.x, pos.y).catch(() => {
-            toast.error("Failed to save table position")
-          })
-        }
-      }, 400)
+      queuePositionSave(moves)
     }
   }
 
@@ -298,7 +365,11 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         isSuperAdmin={isSuperAdmin}
       />
       <div className="flex flex-1 overflow-hidden">
-        <DragDropProvider onDragEnd={handleDragEnd}>
+        <DragDropProvider
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+        >
           <GuestSidebar
             guests={unassigned}
             selectedGuestIds={selectedGuestIds}
@@ -316,6 +387,12 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
             onDeleteTable={handleDeleteTable}
             onClearTable={handleClearTable}
             isSuperAdmin={isSuperAdmin}
+            selectedTableIds={selectedTableIds}
+            followOffset={followOffset}
+            draggingTableId={groupDragTableId}
+            onToggleSelectTable={handleToggleTableSelect}
+            onSelectTables={handleSelectTables}
+            onClearSelection={handleClearTableSelection}
           />
           <DragOverlay dropAnimation={null}>
             {(source) => {
@@ -354,15 +431,22 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
                 if (!table) return null
                 const isFull = table.guests.length >= table.capacity
                 const isCircle = table.shape === "circle"
+                const othersMoving =
+                  groupDragTableId === table.id ? selectedTableIds.size - 1 : 0
                 return (
                   <div
                     style={{ zoom }}
-                    className={`pointer-events-none flex cursor-grabbing flex-col items-center justify-start border-2 border-gray-400 bg-white shadow-2xl rotate-1 ${
+                    className={`pointer-events-none relative flex cursor-grabbing flex-col items-center justify-start border-2 border-gray-400 bg-white shadow-2xl rotate-1 ${
                       isCircle
                         ? "h-64 w-64 rounded-full p-6"
                         : "h-40 w-80 rounded-lg p-4"
                     }`}
                   >
+                    {othersMoving > 0 && (
+                      <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-[10px] text-white">
+                        +{othersMoving} table{othersMoving === 1 ? "" : "s"}
+                      </Badge>
+                    )}
                     <div className="mb-1 flex w-full items-center justify-center gap-1">
                       <span className="min-w-0 text-center text-xs font-semibold leading-tight break-words">{table.name}</span>
                       <Badge
