@@ -104,9 +104,77 @@ public class SeatingController : ControllerBase
         return Ok(guests);
     }
 
+    [HttpGet("guests")]
+    public async Task<IActionResult> ListGuests() => Ok(await _service.ListGuestsAsync());
+
+    [HttpGet("guests/export.csv")]
+    public async Task<IActionResult> ExportGuestsCsv()
+    {
+        var csv = await _service.ExportGuestsCsvAsync();
+        // BOM so Excel opens the Thai names as UTF-8.
+        var bytes = System.Text.Encoding.UTF8.GetPreamble()
+            .Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
+        return File(bytes, "text/csv; charset=utf-8", "guests.csv");
+    }
+
+    [HttpPost("guests")]
+    public async Task<IActionResult> AddGuest([FromBody] GuestCreateRequest request)
+    {
+        if (request.Label?.Trim().Length > SeatingService.MaxLabelLength)
+            return BadRequest(new { error = $"Name must be at most {SeatingService.MaxLabelLength} characters." });
+        try
+        {
+            var guest = await _service.AddGuestAsync(request);
+            return Ok(guest);
+        }
+        catch (ArgumentException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpDelete("guests/{id:int}")]
+    public async Task<IActionResult> DeleteGuest(int id)
+    {
+        try
+        {
+            return await _service.DeleteGuestAsync(id) ? NoContent() : NotFound();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("guests/bulk-assign")]
+    public async Task<IActionResult> BulkAssign([FromBody] GuestBulkAssignRequest request)
+    {
+        if (request.GuestIds is null || request.GuestIds.Count == 0)
+            return BadRequest(new { error = "Select at least one guest." });
+        try
+        {
+            var moved = await _service.BulkAssignAsync(request);
+            return Ok(new { moved });
+        }
+        catch (ArgumentException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpPatch("guests/{id:int}")]
     public async Task<IActionResult> UpdateGuest(int id, [FromBody] GuestUpdateRequest request)
     {
+        if (request.Label?.Trim().Length > SeatingService.MaxLabelLength)
+            return BadRequest(new { error = $"Name must be at most {SeatingService.MaxLabelLength} characters." });
         try
         {
             var guest = await _service.UpdateGuestAsync(id, request);

@@ -9,7 +9,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { DraggableTable } from "./draggable-table"
-import type { WeddingTableDto } from "../types"
+import type { GuestDto, WeddingTableDto } from "../types"
 import { rectFromPoints, tablesInRect, type Rect } from "../lib/table-geometry"
 
 export const CANVAS_WIDTH = 4800
@@ -28,6 +28,7 @@ interface SeatingCanvasProps {
   /** Right-click → "Add table here". Receives the clicked point in canvas units. */
   onAddTableAt: (position: { x: number; y: number }) => void
   onUnassignGuest: (guestId: number) => void
+  onEditGuest?: (guest: GuestDto) => void
   onEditTable: (table: WeddingTableDto) => void
   onDeleteTable: (tableId: number) => void
   onClearTable: (tableId: number) => void
@@ -55,6 +56,7 @@ export function SeatingCanvas({
   onZoomChange,
   onAddTableAt,
   onUnassignGuest,
+  onEditGuest,
   onEditTable,
   onDeleteTable,
   onClearTable,
@@ -256,6 +258,7 @@ export function SeatingCanvas({
               key={table.id}
               table={table}
               onUnassignGuest={onUnassignGuest}
+              onEditGuest={onEditGuest}
               onEditTable={onEditTable}
               onDeleteTable={onDeleteTable}
               onClearTable={onClearTable}

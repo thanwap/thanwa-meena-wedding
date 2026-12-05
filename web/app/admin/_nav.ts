@@ -7,6 +7,7 @@ import {
   RiGalleryLine,
   RiUserLine,
   RiGiftLine,
+  RiGroupLine,
 } from "@remixicon/react"
 import type { RemixiconComponentType } from "@remixicon/react"
 
@@ -30,6 +31,11 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/admin/rsvps",
         label: "RSVPs",
         icon: RiCalendarCheckLine,
+      },
+      {
+        href: "/admin/guests",
+        label: "All Guests",
+        icon: RiGroupLine,
       },
       {
         href: "/admin/seating",

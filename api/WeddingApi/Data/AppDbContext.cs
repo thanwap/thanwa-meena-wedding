@@ -60,6 +60,8 @@ public class AppDbContext : DbContext
                 .HasMaxLength(120)
                 .IsRequired();
 
+            entity.Property(e => e.Label).HasMaxLength(100);
+
             entity.Property(e => e.SortOrder).IsRequired();
             entity.Property(e => e.CreatedAt).IsRequired();
             entity.Property(e => e.UpdatedAt).IsRequired();

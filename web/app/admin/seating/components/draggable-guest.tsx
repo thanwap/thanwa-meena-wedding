@@ -2,6 +2,7 @@
 
 import { useDraggable } from "@dnd-kit/react"
 import type { GuestDto } from "../types"
+import { guestDisplayName, guestSubtitle } from "../lib/guest-name"
 
 interface DraggableGuestProps {
   guest: GuestDto
@@ -45,10 +46,10 @@ export function DraggableGuest({
         </button>
       )}
       <div className="min-w-0">
-        <div className="truncate font-medium">{guest.name}</div>
-        {guest.name !== guest.rsvpName && (
+        <div className="truncate font-medium">{guestDisplayName(guest)}</div>
+        {guestSubtitle(guest) && (
           <div className="text-muted-foreground truncate text-xs">
-            {guest.rsvpName}
+            {guestSubtitle(guest)}
           </div>
         )}
       </div>

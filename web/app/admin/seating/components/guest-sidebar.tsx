@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { DraggableGuest } from "./draggable-guest"
 import type { GuestDto } from "../types"
+import { matchesGuestSearch } from "../lib/guest-name"
 
 interface GuestSidebarProps {
   guests: GuestDto[]
@@ -16,11 +17,7 @@ interface GuestSidebarProps {
 export function GuestSidebar({ guests, selectedGuestIds, onToggleSelect, onSelectAll, isSuperAdmin = false }: GuestSidebarProps) {
   const [search, setSearch] = useState("")
 
-  const filtered = search
-    ? guests.filter((g) =>
-        g.name.toLowerCase().includes(search.toLowerCase()),
-      )
-    : guests
+  const filtered = guests.filter((g) => matchesGuestSearch(g, search))
 
   const selectedCount = selectedGuestIds.size
   const filteredIds = filtered.map((g) => g.id)

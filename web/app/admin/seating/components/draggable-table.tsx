@@ -3,11 +3,12 @@
 import { memo } from "react"
 import { useDraggable } from "@dnd-kit/react"
 import { DroppableTable } from "./droppable-table"
-import type { WeddingTableDto } from "../types"
+import type { GuestDto, WeddingTableDto } from "../types"
 
 interface DraggableTableProps {
   table: WeddingTableDto
   onUnassignGuest: (guestId: number) => void
+  onEditGuest?: (guest: GuestDto) => void
   onEditTable: (table: WeddingTableDto) => void
   onDeleteTable: (tableId: number) => void
   onClearTable: (tableId: number) => void
@@ -22,6 +23,7 @@ interface DraggableTableProps {
 export const DraggableTable = memo(function DraggableTable({
   table,
   onUnassignGuest,
+  onEditGuest,
   onEditTable,
   onDeleteTable,
   onClearTable,
@@ -64,6 +66,7 @@ export const DraggableTable = memo(function DraggableTable({
       <DroppableTable
         table={table}
         onUnassignGuest={onUnassignGuest}
+        onEditGuest={onEditGuest}
         onEditTable={onEditTable}
         onDeleteTable={onDeleteTable}
         onClearTable={onClearTable}

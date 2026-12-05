@@ -5,11 +5,14 @@ import { useDroppable } from "@dnd-kit/react"
 import { RiCloseLine } from "@remixicon/react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import type { WeddingTableDto } from "../types"
+import type { GuestDto, WeddingTableDto } from "../types"
+import { guestDisplayName, guestTableName } from "../lib/guest-name"
 
 interface DroppableTableProps {
   table: WeddingTableDto
   onUnassignGuest: (guestId: number) => void
+  /** Click a guest's name to set their real name (super admin) */
+  onEditGuest?: (guest: GuestDto) => void
   onEditTable: (table: WeddingTableDto) => void
   onDeleteTable: (tableId: number) => void
   onClearTable: (tableId: number) => void
@@ -21,6 +24,7 @@ interface DroppableTableProps {
 export const DroppableTable = memo(function DroppableTable({
   table,
   onUnassignGuest,
+  onEditGuest,
   onEditTable,
   onDeleteTable,
   onClearTable,
@@ -74,16 +78,25 @@ export const DroppableTable = memo(function DroppableTable({
                 isCircle ? "justify-center" : ""
               }`}
             >
-              <span className="text-muted-foreground min-w-0 truncate text-[11px]">
-                {guest.name}
-              </span>
+              <button
+                type="button"
+                onClick={() => onEditGuest?.(guest)}
+                className="text-muted-foreground hover:text-foreground min-w-0 cursor-pointer truncate text-[11px] hover:underline"
+                title={
+                  guest.label
+                    ? `${guest.name} — click to edit the real name`
+                    : "Click to set the real name"
+                }
+              >
+                {guestTableName(guest)}
+              </button>
               <Button
                 variant="ghost"
                 size="icon-xs"
                 onClick={() => onUnassignGuest(guest.id)}
                 className="text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 size-4 shrink-0 cursor-pointer"
-                title={`Remove ${guest.name} from this table`}
-                aria-label={`Remove ${guest.name} from this table`}
+                title={`Remove ${guestDisplayName(guest)} from this table`}
+                aria-label={`Remove ${guestDisplayName(guest)} from this table`}
               >
                 <RiCloseLine />
               </Button>
@@ -92,8 +105,9 @@ export const DroppableTable = memo(function DroppableTable({
             <div
               key={guest.id}
               className="text-muted-foreground block w-full truncate text-[11px]"
+              title={guest.label ? guest.name : undefined}
             >
-              {guest.name}
+              {guestTableName(guest)}
             </div>
           ),
         )}

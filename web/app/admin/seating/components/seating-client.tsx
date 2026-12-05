@@ -14,6 +14,9 @@ import {
   type TableAction,
 } from "./confirm-table-action-dialog"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
+import { guestDisplayName, guestSubtitle, guestTableName } from "../lib/guest-name"
+import { GuestLabelDialog } from "./guest-label-dialog"
+import { setGuestLabel } from "../../guests/actions"
 import {
   alignTables,
   clampGroupDelta,
@@ -42,6 +45,9 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   )
   const [selectedGuestIds, setSelectedGuestIds] = useState<Set<number>>(new Set())
   const [editingTable, setEditingTable] = useState<WeddingTableDto | null>(null)
+  // Guest whose real name is being set from a table on the chart
+  const [labelGuest, setLabelGuest] = useState<GuestDto | null>(null)
+  const [savingLabel, setSavingLabel] = useState(false)
   const [zoom, setZoom] = useState(1)
   // Canvas point picked via right-click → "Add table here"
   const [addTableAt, setAddTableAt] = useState<{ x: number; y: number } | null>(
@@ -223,7 +229,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
 
         // Put a guest back in the unassigned list if the API refuses the seat
         const revert = (g: GuestDto, message: string) => {
-          toast.error(`${g.name}: ${message}`)
+          toast.error(`${guestDisplayName(g)}: ${message}`)
           setTables((prev) =>
             prev.map((t) =>
               t.id === tableId
@@ -330,6 +336,27 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         toast.error("Failed to delete table")
       }
     })
+  }
+
+  async function handleSaveLabel(guest: GuestDto, label: string) {
+    setSavingLabel(true)
+    try {
+      const result = await setGuestLabel(guest.id, label)
+      if (!result.ok) {
+        toast.error(result.error)
+        return
+      }
+      const newLabel = label.trim() || null
+      const relabel = (g: GuestDto) => (g.id === guest.id ? { ...g, label: newLabel } : g)
+      setTables((prev) => prev.map((t) => ({ ...t, guests: t.guests.map(relabel) })))
+      setUnassigned((prev) => prev.map(relabel))
+      setLabelGuest(null)
+      toast.success(newLabel ? "Real name saved" : "Real name cleared")
+    } catch {
+      toast.error("Failed to save — please reload")
+    } finally {
+      setSavingLabel(false)
+    }
   }
 
   function handleUnassignGuest(guestId: number) {
@@ -451,6 +478,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
             onZoomChange={setZoom}
             onAddTableAt={setAddTableAt}
             onUnassignGuest={handleUnassignGuest}
+            onEditGuest={setLabelGuest}
             onEditTable={setEditingTable}
             onDeleteTable={(tableId) => requestTableAction("delete", tableId)}
             onClearTable={(tableId) => requestTableAction("clear", tableId)}
@@ -478,7 +506,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
                         {selectedGuestIds.size} guests
                       </div>
                       <div className="text-blue-500 text-xs truncate max-w-[160px]">
-                        {guest.name}{selectedGuestIds.size > 1 ? ` +${selectedGuestIds.size - 1} more` : ""}
+                        {guestDisplayName(guest)}{selectedGuestIds.size > 1 ? ` +${selectedGuestIds.size - 1} more` : ""}
                       </div>
                     </div>
                   )
@@ -486,9 +514,9 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
 
                 return (
                   <div className="cursor-grabbing rounded-md border bg-white px-3 py-2 text-sm shadow-xl ring-1 ring-blue-300 rotate-2 pointer-events-none">
-                    <div className="font-medium">{guest.name}</div>
-                    {guest.name !== guest.rsvpName && (
-                      <div className="text-muted-foreground text-xs">{guest.rsvpName}</div>
+                    <div className="font-medium">{guestDisplayName(guest)}</div>
+                    {guestSubtitle(guest) && (
+                      <div className="text-muted-foreground text-xs">{guestSubtitle(guest)}</div>
                     )}
                   </div>
                 )
@@ -530,7 +558,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
                           key={guest.id}
                           className="text-muted-foreground block w-full truncate text-[11px]"
                         >
-                          {guest.name}
+                          {guestTableName(guest)}
                         </div>
                       ))}
                     </div>
@@ -562,6 +590,12 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
           else handleClearTable(id)
           closeTableAction()
         }}
+      />
+      <GuestLabelDialog
+        guest={labelGuest}
+        pending={savingLabel}
+        onClose={() => setLabelGuest(null)}
+        onSave={handleSaveLabel}
       />
       <EditTableDialog
         table={editingTable}

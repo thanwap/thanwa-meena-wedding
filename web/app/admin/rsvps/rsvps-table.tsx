@@ -668,7 +668,7 @@ export function RsvpsClient({
                             onClick={() => handleRegenerateGuests(rsvp)}
                             disabled={!rsvp.attending}
                           >
-                            Regenerate guests
+                            Regenerate guests (resets tables &amp; names)
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem

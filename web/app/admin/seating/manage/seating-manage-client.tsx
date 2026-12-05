@@ -30,6 +30,7 @@ import {
   getSeatingOverview,
 } from "../actions"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
+import { guestDisplayName, matchesGuestSearch } from "../lib/guest-name"
 
 interface SeatingManageClientProps {
   initialData: SeatingOverviewDto
@@ -105,7 +106,7 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
           toast.error(result.error)
           return
         }
-        toast.success(`"${guest.name}" added to table.`)
+        toast.success(`"${guestDisplayName(guest)}" added to table.`)
         refresh()
       } catch (e) {
         toast.error((e as Error).message)
@@ -116,14 +117,9 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
   const filteredUnassignedGuests = useMemo(() => {
     const search = addGuestSearch.toLowerCase().trim()
     const guests = [...data.unassignedGuests].sort((a, b) =>
-      a.name.localeCompare(b.name, "th"),
+      guestDisplayName(a).localeCompare(guestDisplayName(b), "th"),
     )
-    if (!search) return guests
-    return guests.filter(
-      (g) =>
-        g.name.toLowerCase().includes(search) ||
-        g.rsvpName.toLowerCase().includes(search),
-    )
+    return guests.filter((g) => matchesGuestSearch(g, search))
   }, [data.unassignedGuests, addGuestSearch])
 
   const filteredTables = useMemo(() => {
@@ -140,13 +136,15 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
 
     if (gSearch) {
       tables = tables.filter((t) =>
-        t.guests.some((g) => g.name.toLowerCase().includes(gSearch)),
+        t.guests.some((g) => matchesGuestSearch(g, gSearch)),
       )
     }
 
     return tables.map((t) => ({
       ...t,
-      guests: [...t.guests].sort((a, b) => a.name.localeCompare(b.name, "th")),
+      guests: [...t.guests].sort((a, b) =>
+        guestDisplayName(a).localeCompare(guestDisplayName(b), "th"),
+      ),
     }))
   }, [data.tables, tableSearch, guestSearch])
 
@@ -248,7 +246,7 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
                               <TableBody>
                                 {filteredUnassignedGuests.map((guest) => (
                                   <TableRow key={guest.id}>
-                                    <TableCell>{guest.name}</TableCell>
+                                    <TableCell>{guestDisplayName(guest)}</TableCell>
                                     <TableCell className="text-muted-foreground">
                                       {guest.rsvpName}
                                     </TableCell>
@@ -333,14 +331,13 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
                 <TableBody>
                   {table.guests.map((guest) => {
                     const isHighlighted =
-                      gSearchLower &&
-                      guest.name.toLowerCase().includes(gSearchLower)
+                      gSearchLower && matchesGuestSearch(guest, gSearchLower)
                     return (
                       <TableRow
                         key={guest.id}
                         className={isHighlighted ? "bg-yellow-50 dark:bg-yellow-950" : ""}
                       >
-                        <TableCell>{guest.name}</TableCell>
+                        <TableCell>{guestDisplayName(guest)}</TableCell>
                         <TableCell className="text-muted-foreground">
                           {guest.rsvpName}
                         </TableCell>

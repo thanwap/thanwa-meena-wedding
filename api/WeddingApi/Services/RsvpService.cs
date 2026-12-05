@@ -232,6 +232,8 @@ public class RsvpService : IRsvpService
         }
 
         await _db.SaveChangesAsync();
+        // An added companion is unseated, a removed one may have been the last unseated one.
+        await _seating.SyncRsvpStatusAsync(rsvp.Id);
         return ToDto(rsvp);
     }
 

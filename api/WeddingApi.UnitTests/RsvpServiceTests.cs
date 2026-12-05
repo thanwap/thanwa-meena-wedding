@@ -143,6 +143,20 @@ public class RsvpServiceTests
     }
 
     [Fact]
+    public async Task UpdateGuestCountAsync_ResyncsRsvpStatus()
+    {
+        using var db = CreateInMemoryDb();
+        var seating = new Mock<ISeatingService>();
+        var service = new RsvpService(db, seating.Object);
+        var rsvp = AddRsvp(db, "Meena T");
+        await db.SaveChangesAsync();
+
+        await service.UpdateGuestCountAsync(rsvp.Id, 3);
+
+        seating.Verify(s => s.SyncRsvpStatusAsync(rsvp.Id), Times.Once);
+    }
+
+    [Fact]
     public void GetStats_ComputesCorrectTotals_FromMixedList()
     {
         using var db = CreateInMemoryDb();

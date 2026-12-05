@@ -5,6 +5,8 @@ export interface GuestDto {
   name: string
   sortOrder: number
   rsvpName: string
+  /** Real name an admin gave a generated companion; `name` stays as generated. */
+  label: string | null
 }
 
 export interface WeddingTableDto {

@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using WeddingApi.Data;
 using WeddingApi.Dtos;
@@ -192,6 +193,9 @@ public class SeatingService : ISeatingService
         if (request.Name is not null)
             guest.Name = request.Name.Trim();
 
+        if (request.Label is not null)
+            guest.Label = NormalizeLabel(request.Label);
+
         if (request.TableId.HasValue)
         {
             var table = await _db.WeddingTables
@@ -253,12 +257,13 @@ public class SeatingService : ISeatingService
         return guests;
     }
 
-    private async Task SyncRsvpStatusAsync(int rsvpId)
+    // confirmed = every guest of the party has a table. Cancelled is set by hand and kept.
+    public async Task SyncRsvpStatusAsync(int rsvpId)
     {
         var rsvp = await _db.Rsvps
             .Include(r => r.Guests)
             .FirstOrDefaultAsync(r => r.Id == rsvpId);
-        if (rsvp is null) return;
+        if (rsvp is null || rsvp.Status == "cancelled") return;
 
         var allSeated = rsvp.Guests.Count > 0 && rsvp.Guests.All(g => g.TableId != null);
         var newStatus = allSeated ? "confirmed" : "pending";
@@ -279,18 +284,162 @@ public class SeatingService : ISeatingService
         var matchingGuests = await _db.Guests
             .Include(g => g.Table!)
                 .ThenInclude(t => t.Guests)
-            .Where(g => g.Name.Contains(trimmed))
+            .Where(g => g.Name.Contains(trimmed) || (g.Label != null && g.Label.Contains(trimmed)))
             .OrderBy(g => g.SortOrder)
             .ToListAsync();
 
         return matchingGuests.Select(g => new GuestSearchResponseDto(
-            g.Name,
+            g.Label ?? g.Name,
             g.Table is null
                 ? null
                 : new TableSearchResultDto(
                     g.Table.Name,
-                    g.Table.Guests.OrderBy(tg => tg.SortOrder).Select(tg => tg.Name).ToList())
+                    g.Table.Guests.OrderBy(tg => tg.SortOrder).Select(tg => tg.Label ?? tg.Name).ToList())
         )).ToList();
+    }
+
+    public async Task<List<GuestListItemDto>> ListGuestsAsync()
+    {
+        // Include(Rsvp) is a required navigation with the soft-delete filter, so guests of
+        // deleted RSVPs drop out here, the same as on the seating chart.
+        var guests = await _db.Guests
+            .Include(g => g.Rsvp)
+            .Include(g => g.Table)
+            .OrderBy(g => g.RsvpId)
+            .ThenBy(g => g.SortOrder)
+            .ToListAsync();
+
+        return guests.Select(g => new GuestListItemDto(
+            g.Id, g.RsvpId, g.TableId, g.Name, g.Label, g.SortOrder,
+            g.Rsvp.Name, g.Rsvp.Status, g.Rsvp.Dietary, g.Table?.Name)).ToList();
+    }
+
+    public async Task<GuestDto> AddGuestAsync(GuestCreateRequest request)
+    {
+        var rsvp = await _db.Rsvps
+            .Include(r => r.Guests)
+            .FirstOrDefaultAsync(r => r.Id == request.RsvpId)
+            ?? throw new ArgumentException($"RSVP {request.RsvpId} not found.");
+
+        if (!rsvp.Attending || rsvp.Status == "cancelled")
+            throw new InvalidOperationException("Cannot add a guest to a declined or cancelled RSVP.");
+
+        var count = Math.Max(rsvp.GuestCount, rsvp.Guests.Count);
+        if (count >= MaxPartySize)
+            throw new InvalidOperationException($"A party can have at most {MaxPartySize} guests.");
+
+        var now = DateTime.UtcNow;
+        var guest = new Guest
+        {
+            RsvpId = rsvp.Id,
+            Name = $"{rsvp.Name} (ผู้ติดตามคนที่ {count})",
+            Label = request.Label is null ? null : NormalizeLabel(request.Label),
+            SortOrder = rsvp.Guests.Count > 0 ? rsvp.Guests.Max(g => g.SortOrder) + 1 : 1,
+            CreatedAt = now,
+            UpdatedAt = now,
+            Rsvp = rsvp,
+        };
+        _db.Guests.Add(guest);
+        rsvp.GuestCount = count + 1;
+        rsvp.UpdatedAt = now;
+        await _db.SaveChangesAsync();
+
+        await SyncRsvpStatusAsync(rsvp.Id);
+        return ToGuestDto(guest);
+    }
+
+    public async Task<bool> DeleteGuestAsync(int id)
+    {
+        var guest = await _db.Guests
+            .Include(g => g.Rsvp)
+                .ThenInclude(r => r.Guests)
+            .FirstOrDefaultAsync(g => g.Id == id);
+        if (guest is null) return false;
+
+        var rsvp = guest.Rsvp;
+        if (rsvp.Guests.Count <= 1)
+            throw new InvalidOperationException("This is the only guest of the RSVP. Delete the RSVP instead.");
+
+        _db.Guests.Remove(guest);
+        rsvp.GuestCount = rsvp.Guests.Count - 1;
+        rsvp.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        await SyncRsvpStatusAsync(rsvp.Id);
+        return true;
+    }
+
+    public async Task<int> BulkAssignAsync(GuestBulkAssignRequest request)
+    {
+        var ids = request.GuestIds.Distinct().ToList();
+        var guests = await _db.Guests
+            .Include(g => g.Rsvp)
+            .Where(g => ids.Contains(g.Id))
+            .ToListAsync();
+        if (guests.Count != ids.Count)
+            throw new ArgumentException("Some guests were not found.");
+
+        if (request.TableId is int tableId)
+        {
+            var table = await _db.WeddingTables.FirstOrDefaultAsync(t => t.Id == tableId)
+                ?? throw new ArgumentException($"Table {tableId} not found.");
+
+            // Same rule as UpdateGuestAsync: count live guests already seated, minus the ones moving.
+            var others = await _db.Guests.CountAsync(g =>
+                g.TableId == table.Id
+                && !ids.Contains(g.Id)
+                && _db.Rsvps.Any(r => r.Id == g.RsvpId));
+            if (others + guests.Count > table.Capacity)
+                throw new InvalidOperationException(
+                    $"Table \"{table.Name}\" has {table.Capacity - others} seat(s) left; {guests.Count} selected.");
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var g in guests)
+        {
+            g.TableId = request.TableId;
+            g.UpdatedAt = now;
+        }
+        await _db.SaveChangesAsync();
+
+        foreach (var rsvpId in guests.Select(g => g.RsvpId).Distinct())
+            await SyncRsvpStatusAsync(rsvpId);
+
+        return guests.Count;
+    }
+
+    public async Task<string> ExportGuestsCsvAsync()
+    {
+        var guests = await ListGuestsAsync();
+        var sb = new StringBuilder();
+        sb.AppendLine("Name,Label,Party,Table,Status,Dietary");
+        foreach (var g in guests)
+        {
+            sb.AppendLine(string.Join(",",
+                CsvEscape(g.Name),
+                CsvEscape(g.Label ?? ""),
+                CsvEscape(g.RsvpName),
+                CsvEscape(g.TableName ?? ""),
+                g.RsvpStatus,
+                CsvEscape(g.Dietary ?? "")));
+        }
+        return sb.ToString();
+    }
+
+    public const int MaxPartySize = 10;
+    public const int MaxLabelLength = 100;
+
+    private static string? NormalizeLabel(string label)
+    {
+        var trimmed = label.Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
+    private static string CsvEscape(string value)
+    {
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+        return value;
     }
 
     private static WeddingTableDto ToTableDto(WeddingTable t) =>
@@ -298,5 +447,5 @@ public class SeatingService : ISeatingService
             t.Guests.OrderBy(g => g.SortOrder).Select(ToGuestDto).ToList());
 
     private static GuestDto ToGuestDto(Guest g) =>
-        new(g.Id, g.RsvpId, g.TableId, g.Name, g.SortOrder, g.Rsvp.Name);
+        new(g.Id, g.RsvpId, g.TableId, g.Name, g.SortOrder, g.Rsvp.Name, g.Label);
 }
