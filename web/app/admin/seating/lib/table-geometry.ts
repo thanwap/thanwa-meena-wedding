@@ -79,3 +79,115 @@ export function moveTables(
   }
   return moved
 }
+
+type Pos = Map<number, { x: number; y: number }>
+
+function withBox(tables: Positioned[], ids: ReadonlySet<number>) {
+  return tables
+    .filter((t) => ids.has(t.id))
+    .map((t) => ({ t, ...tableSize(t.shape) }))
+}
+
+function toPositions(entries: { id: number; x: number; y: number }[]): Pos {
+  const out: Pos = new Map()
+  for (const e of entries) {
+    out.set(e.id, { x: Math.max(0, Math.round(e.x)), y: Math.max(0, Math.round(e.y)) })
+  }
+  return out
+}
+
+export type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom"
+
+/** Line the tables up by edge or centre on one axis; the other axis is untouched. */
+export function alignTables(
+  tables: Positioned[],
+  ids: ReadonlySet<number>,
+  mode: AlignMode,
+): Pos {
+  const group = withBox(tables, ids)
+  if (group.length < 2) return new Map()
+  const horizontal = mode === "left" || mode === "center" || mode === "right"
+  const start = (g: (typeof group)[number]) => (horizontal ? g.t.positionX : g.t.positionY)
+  const size = (g: (typeof group)[number]) => (horizontal ? g.width : g.height)
+  const min = Math.min(...group.map(start))
+  const max = Math.max(...group.map((g) => start(g) + size(g)))
+
+  return toPositions(
+    group.map((g) => {
+      const s = size(g)
+      const v =
+        mode === "left" || mode === "top"
+          ? min
+          : mode === "right" || mode === "bottom"
+            ? max - s
+            : (min + max) / 2 - s / 2
+      return horizontal
+        ? { id: g.t.id, x: v, y: g.t.positionY }
+        : { id: g.t.id, x: g.t.positionX, y: v }
+    }),
+  )
+}
+
+/** Keep the two outer tables in place and give the ones between equal gaps. */
+export function distributeTables(
+  tables: Positioned[],
+  ids: ReadonlySet<number>,
+  axis: "x" | "y",
+): Pos {
+  const group = withBox(tables, ids)
+  if (group.length < 3) return new Map()
+  const start = (g: (typeof group)[number]) => (axis === "x" ? g.t.positionX : g.t.positionY)
+  const size = (g: (typeof group)[number]) => (axis === "x" ? g.width : g.height)
+  group.sort((a, b) => start(a) + size(a) / 2 - (start(b) + size(b) / 2))
+
+  const first = start(group[0])
+  const last = group[group.length - 1]
+  const span = start(last) + size(last) - first
+  const gap = (span - group.reduce((s, g) => s + size(g), 0)) / (group.length - 1)
+
+  let cursor = first
+  return toPositions(
+    group.map((g) => {
+      const v = cursor
+      cursor += size(g) + gap
+      return axis === "x"
+        ? { id: g.t.id, x: v, y: g.t.positionY }
+        : { id: g.t.id, x: g.t.positionX, y: v }
+    }),
+  )
+}
+
+/**
+ * Lay the tables out in ceil(sqrt(n)) columns from the selection's top-left
+ * corner. Cells are sized to the largest table; each table is centred in its
+ * cell. Order follows the current layout: rows by Y, then each row by X.
+ */
+export function gridTables(
+  tables: Positioned[],
+  ids: ReadonlySet<number>,
+  gap = 64,
+): Pos {
+  const group = withBox(tables, ids)
+  if (group.length < 2) return new Map()
+  const cols = Math.ceil(Math.sqrt(group.length))
+  const cellW = Math.max(...group.map((g) => g.width))
+  const cellH = Math.max(...group.map((g) => g.height))
+  const originX = Math.min(...group.map((g) => g.t.positionX))
+  const originY = Math.min(...group.map((g) => g.t.positionY))
+
+  const byY = [...group].sort((a, b) => a.t.positionY - b.t.positionY)
+  const entries: { id: number; x: number; y: number }[] = []
+  for (let row = 0; row * cols < byY.length; row++) {
+    const cells = byY
+      .slice(row * cols, row * cols + cols)
+      .sort((a, b) => a.t.positionX - b.t.positionX)
+    cells.forEach((g, col) => {
+      entries.push({
+        id: g.t.id,
+        x: originX + col * (cellW + gap) + (cellW - g.width) / 2,
+        y: originY + row * (cellH + gap) + (cellH - g.height) / 2,
+      })
+    })
+  }
+  return toPositions(entries)
+}

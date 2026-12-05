@@ -4,13 +4,19 @@ import { useEffect, useState, useTransition, useRef } from "react"
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
-import { SeatingToolbar } from "./seating-toolbar"
+import { SeatingToolbar, type ArrangeCommand } from "./seating-toolbar"
 import { GuestSidebar } from "./guest-sidebar"
 import { SeatingCanvas, clampZoom } from "./seating-canvas"
 import { EditTableDialog } from "./edit-table-dialog"
 import { CreateTableDialog } from "./create-table-dialog"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
-import { clampGroupDelta, moveTables } from "../lib/table-geometry"
+import {
+  alignTables,
+  clampGroupDelta,
+  distributeTables,
+  gridTables,
+  moveTables,
+} from "../lib/table-geometry"
 import {
   createTable,
   updateTable,
@@ -93,6 +99,28 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         })
       }
     }, 400)
+  }
+
+  // Align / distribute / grid the selected tables; selection stays so another
+  // command can follow
+  function handleArrange(command: ArrangeCommand) {
+    const ids = selectedTableIds
+    const moves =
+      command === "grid"
+        ? gridTables(tables, ids)
+        : command === "distribute-x"
+          ? distributeTables(tables, ids, "x")
+          : command === "distribute-y"
+            ? distributeTables(tables, ids, "y")
+            : alignTables(tables, ids, command)
+    if (moves.size === 0) return
+    setTables((prev) =>
+      prev.map((t) => {
+        const pos = moves.get(t.id)
+        return pos ? { ...t, positionX: pos.x, positionY: pos.y } : t
+      }),
+    )
+    queuePositionSave(moves)
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -363,6 +391,8 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         onZoomReset={() => setZoom(1)}
         onCreateTable={handleCreateTable}
         isSuperAdmin={isSuperAdmin}
+        selectedTableCount={selectedTableIds.size}
+        onArrange={handleArrange}
       />
       <div className="flex flex-1 overflow-hidden">
         <DragDropProvider
