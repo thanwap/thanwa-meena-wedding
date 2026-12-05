@@ -2,7 +2,9 @@
 
 import { memo } from "react"
 import { useDroppable } from "@dnd-kit/react"
+import { RiCloseLine } from "@remixicon/react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import type { WeddingTableDto } from "../types"
 
 interface DroppableTableProps {
@@ -66,14 +68,26 @@ export const DroppableTable = memo(function DroppableTable({
       >
         {table.guests.map((guest) =>
           isSuperAdmin ? (
-            <button
+            <div
               key={guest.id}
-              onClick={() => onUnassignGuest(guest.id)}
-              className="text-muted-foreground hover:text-destructive block w-full cursor-pointer truncate text-[11px] transition-colors hover:line-through"
-              title={`Click to unassign ${guest.name}`}
+              className={`flex w-full items-center gap-1 ${
+                isCircle ? "justify-center" : ""
+              }`}
             >
-              {guest.name}
-            </button>
+              <span className="text-muted-foreground min-w-0 truncate text-[11px]">
+                {guest.name}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onUnassignGuest(guest.id)}
+                className="text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 size-4 shrink-0 cursor-pointer"
+                title={`Remove ${guest.name} from this table`}
+                aria-label={`Remove ${guest.name} from this table`}
+              >
+                <RiCloseLine />
+              </Button>
+            </div>
           ) : (
             <div
               key={guest.id}
