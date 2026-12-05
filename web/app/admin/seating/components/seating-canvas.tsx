@@ -11,9 +11,9 @@ import {
 import { DraggableTable } from "./draggable-table"
 import type { WeddingTableDto } from "../types"
 
-export const CANVAS_WIDTH = 3200
-export const CANVAS_HEIGHT = 2400
-export const MIN_ZOOM = 0.3
+export const CANVAS_WIDTH = 4800
+export const CANVAS_HEIGHT = 3600
+export const MIN_ZOOM = 0.2
 export const MAX_ZOOM = 2
 
 export function clampZoom(zoom: number) {
