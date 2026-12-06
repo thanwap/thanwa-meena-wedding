@@ -25,10 +25,53 @@ public class SeatingGuestsApiTests : IClassFixture<CustomWebApplicationFactory>
         return (await res.Content.ReadFromJsonAsync<RsvpDto>())!;
     }
 
+    private async Task<GuestPageDto> Page(string query) =>
+        (await _client.GetFromJsonAsync<GuestPageDto>($"/api/seating/guests?{query}"))!;
+
     private async Task<List<GuestListItemDto>> GuestsOf(int rsvpId)
     {
-        var all = await _client.GetFromJsonAsync<List<GuestListItemDto>>("/api/seating/guests");
-        return all!.Where(g => g.RsvpId == rsvpId).OrderBy(g => g.SortOrder).ToList();
+        var page = await Page("pageSize=100&table=all");
+        var all = new List<GuestListItemDto>(page.Items);
+        for (var p = 2; p <= page.TotalPages; p++)
+            all.AddRange((await Page($"page={p}&pageSize=100")).Items);
+        return all.Where(g => g.RsvpId == rsvpId).OrderBy(g => g.SortOrder).ToList();
+    }
+
+    [Fact]
+    public async Task List_PagesSearchesAndFilters_InSql()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var rsvp = await CreateRsvp($"Paged {tag}", 5);
+        var table = await (await _client.PostAsJsonAsync("/api/seating/tables",
+            new WeddingTableCreateRequest($"Paged table {tag}", 10))).Content.ReadFromJsonAsync<WeddingTableDto>();
+        var guests = await GuestsOf(rsvp.Id);
+        (await _client.PostAsJsonAsync("/api/seating/guests/bulk-assign",
+            new GuestBulkAssignRequest(guests.Take(2).Select(g => g.Id).ToList(), table!.Id))).EnsureSuccessStatusCode();
+
+        var first = await Page($"search=PAGED%20{tag}&pageSize=2");
+        var last = await Page($"search=paged%20{tag}&pageSize=2&page=3");
+        Assert.Equal(5, first.TotalCount);
+        Assert.Equal(3, first.TotalPages);
+        Assert.Equal([1, 2], first.Items.Select(g => g.SortOrder));
+        Assert.Equal([5], last.Items.Select(g => g.SortOrder));
+        Assert.All(first.Items, g => Assert.Equal(5, g.PartySize));
+
+        var atTable = await Page($"table={table.Id}");
+        Assert.Equal(2, atTable.TotalCount);
+        Assert.Equal(2, atTable.Tables.Single(t => t.Id == table.Id).Seated);
+        var unassigned = await Page($"search=paged%20{tag}&table=unassigned");
+        Assert.Equal(3, unassigned.TotalCount);
+        Assert.Equal(first.Stats.Seated + first.Stats.Unassigned, first.Stats.Total);
+    }
+
+    [Fact]
+    public async Task Parties_ListsAttendingRsvps_WithSize()
+    {
+        var rsvp = await CreateRsvp($"Party {Guid.NewGuid():N}", 3);
+
+        var parties = await _client.GetFromJsonAsync<List<PartyDto>>("/api/seating/guests/parties");
+
+        Assert.Equal(3, parties!.Single(p => p.RsvpId == rsvp.Id).Size);
     }
 
     [Fact]

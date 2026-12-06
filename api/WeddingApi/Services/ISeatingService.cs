@@ -17,6 +17,8 @@ public interface ISeatingService
     Task<List<GuestDto>> RegenerateGuestsForRsvpAsync(int rsvpId);
     Task<List<GuestSearchResponseDto>> SearchGuestsAsync(string name);
     Task<List<GuestListItemDto>> ListGuestsAsync();
+    Task<GuestPageDto> ListGuestsPagedAsync(GuestListQuery query);
+    Task<List<PartyDto>> ListPartiesAsync();
     Task<GuestDto> AddGuestAsync(GuestCreateRequest request);
     Task<bool> DeleteGuestAsync(int id);
     Task<int> BulkAssignAsync(GuestBulkAssignRequest request);

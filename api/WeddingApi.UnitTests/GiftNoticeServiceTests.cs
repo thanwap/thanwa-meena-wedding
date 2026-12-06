@@ -165,12 +165,47 @@ public class GiftNoticeServiceTests
         _storage.Setup(s => s.SignedUrlsAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["a.jpg"] = "signed-a", ["b.jpg"] = "signed-b" });
 
-        var list = await CreateService().ListAsync();
+        var list = (await CreateService().ListAsync(1, 20)).Items;
 
         Assert.Equal(["earlier", "later", "no slip"], list.Select(n => n.Giver));
         Assert.Equal(["signed-a", "signed-b", null], list.Select(n => n.SlipUrl));
         _storage.Verify(s => s.SignedUrlsAsync(
             It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task List_ReturnsOnePage_AndSignsOnlyThatPagesSlips()
+    {
+        for (var i = 1; i <= 5; i++)
+            Seed($"g{i}", new DateTime(2026, 12, 26, 9, i, 0), $"{i}.jpg");
+        IReadOnlyCollection<string>? signed = null;
+        _storage.Setup(s => s.SignedUrlsAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyCollection<string>, TimeSpan, CancellationToken>((paths, _, _) => signed = paths)
+            .ReturnsAsync(new Dictionary<string, string>());
+
+        var page = await CreateService().ListAsync(2, 2);
+
+        Assert.Equal(["g3", "g4"], page.Items.Select(n => n.Giver));
+        Assert.Equal(5, page.TotalCount);
+        Assert.Equal(3, page.TotalPages);
+        Assert.Equal(["3.jpg", "4.jpg"], signed);
+    }
+
+    [Fact]
+    public async Task List_SummaryCoversEveryNotice_NotThePage()
+    {
+        var a = Seed("a", new DateTime(2026, 12, 26, 9, 0, 0), "a.jpg");
+        var b = Seed("b", new DateTime(2026, 12, 26, 9, 1, 0));
+        Seed("c", new DateTime(2026, 12, 26, 9, 2, 0), "c.jpg");
+        a.Verified = true; a.Amount = 1000m;
+        b.Verified = true; b.Amount = 500.5m;
+        _db.SaveChanges();
+        _storage.Setup(s => s.SignedUrlsAsync(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, string>());
+
+        var page = await CreateService().ListAsync(3, 1);
+
+        Assert.Equal(new GiftNoticeSummaryDto(2, 1500.5m, 2), page.Summary);
     }
 
     [Fact]

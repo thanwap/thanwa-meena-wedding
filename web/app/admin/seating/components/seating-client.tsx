@@ -14,7 +14,7 @@ import {
   type TableAction,
 } from "./confirm-table-action-dialog"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
-import { guestDisplayName, guestSubtitle, guestTableName } from "../lib/guest-name"
+import { guestDisplayName, guestSubtitle, guestTableName, sortByParty } from "../lib/guest-name"
 import { GuestLabelDialog } from "./guest-label-dialog"
 import { setGuestLabel } from "../../guests/actions"
 import {
@@ -221,7 +221,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         setTables((prev) =>
           prev.map((t) =>
             t.id === tableId
-              ? { ...t, guests: [...t.guests, ...updatedGuests] }
+              ? { ...t, guests: sortByParty([...t.guests, ...updatedGuests]) }
               : t,
           ),
         )
@@ -238,7 +238,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
             ),
           )
           setUnassigned((prev) =>
-            prev.some((u) => u.id === g.id) ? prev : [...prev, g],
+            prev.some((u) => u.id === g.id) ? prev : sortByParty([...prev, g]),
           )
         }
 
@@ -320,7 +320,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
     if (!table) return
 
     // Move seated guests back to unassigned
-    setUnassigned((prev) => [...prev, ...table.guests])
+    setUnassigned((prev) => sortByParty([...prev, ...table.guests]))
     setTables((prev) => prev.filter((t) => t.id !== tableId))
 
     startTransition(async () => {
@@ -382,7 +382,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
           : t,
       ),
     )
-    setUnassigned((prev) => [...prev, unassignedGuest])
+    setUnassigned((prev) => sortByParty([...prev, unassignedGuest]))
 
     startTransition(async () => {
       try {
@@ -392,7 +392,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         setTables((prev) =>
           prev.map((t) =>
             t.id === fromTableId
-              ? { ...t, guests: [...t.guests, guest!] }
+              ? { ...t, guests: sortByParty([...t.guests, guest!]) }
               : t,
           ),
         )
@@ -410,7 +410,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
     setTables((prev) =>
       prev.map((t) => (t.id === tableId ? { ...t, guests: [] } : t)),
     )
-    setUnassigned((prev) => [...prev, ...cleared])
+    setUnassigned((prev) => sortByParty([...prev, ...cleared]))
 
     startTransition(async () => {
       try {

@@ -30,7 +30,7 @@ import {
   getSeatingOverview,
 } from "../actions"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
-import { guestDisplayName, matchesGuestSearch } from "../lib/guest-name"
+import { guestDisplayName, matchesGuestSearch, sortByParty } from "../lib/guest-name"
 
 interface SeatingManageClientProps {
   initialData: SeatingOverviewDto
@@ -142,9 +142,7 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
 
     return tables.map((t) => ({
       ...t,
-      guests: [...t.guests].sort((a, b) =>
-        guestDisplayName(a).localeCompare(guestDisplayName(b), "th"),
-      ),
+      guests: sortByParty(t.guests),
     }))
   }, [data.tables, tableSearch, guestSearch])
 

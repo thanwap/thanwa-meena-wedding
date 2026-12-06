@@ -19,7 +19,24 @@ public record GuestListItemDto(
     string RsvpName,
     string RsvpStatus,
     string? Dietary,
-    string? TableName);
+    string? TableName,
+    int PartySize);
+
+/// <summary>Table: null or "all", "unassigned", or a table id.</summary>
+public record GuestListQuery(int Page = 1, int PageSize = 20, string? Search = null, string? Table = null);
+
+public record GuestStatsDto(int Total, int Seated, int Unassigned);
+
+public record TableSeatsDto(int Id, string Name, int Capacity, int Seated);
+
+/// <summary>One page of guests, plus whole-list stats and seats per table (not affected by the filter).</summary>
+public class GuestPageDto : PagedResult<GuestListItemDto>
+{
+    public GuestStatsDto Stats { get; set; } = new(0, 0, 0);
+    public List<TableSeatsDto> Tables { get; set; } = new();
+}
+
+public record PartyDto(int RsvpId, string RsvpName, int Size);
 
 /// <summary>Adds a companion to an RSVP; the name is generated, Label is the optional real name.</summary>
 public record GuestCreateRequest(int RsvpId, string? Label);

@@ -88,21 +88,43 @@ public class GiftNoticeService : IGiftNoticeService
         return ToDto(notice, slipUrl: null);
     }
 
-    public async Task<List<GiftNoticeDto>> ListAsync(CancellationToken ct = default)
+    public async Task<GiftNoticePageDto> ListAsync(int page, int pageSize, CancellationToken ct = default)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var total = await _db.GiftNotices.CountAsync(ct);
         var notices = await _db.GiftNotices
             .AsNoTracking()
             .OrderBy(n => n.TransferredAt)
             .ThenBy(n => n.CreatedAt)
+            .ThenBy(n => n.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(ct);
 
-        // One signing request for the whole page instead of one per row
+        // One signing request for the page shown, instead of one per row or one for every slip
         var slipPaths = notices.Where(n => n.SlipPath is not null).Select(n => n.SlipPath!).ToList();
-        var urls = await _storage.SignedUrlsAsync(slipPaths, SignedUrlLifetime, ct);
+        var urls = slipPaths.Count == 0
+            ? new Dictionary<string, string>()
+            : await _storage.SignedUrlsAsync(slipPaths, SignedUrlLifetime, ct);
 
-        return notices
-            .Select(n => ToDto(n, n.SlipPath is not null && urls.TryGetValue(n.SlipPath, out var url) ? url : null))
-            .ToList();
+        var verified = _db.GiftNotices.Where(n => n.Verified);
+        var summary = new GiftNoticeSummaryDto(
+            await verified.CountAsync(ct),
+            await verified.SumAsync(n => n.Amount ?? 0, ct),
+            await _db.GiftNotices.CountAsync(n => n.SlipPath != null, ct));
+
+        return new GiftNoticePageDto
+        {
+            Items = notices
+                .Select(n => ToDto(n, n.SlipPath is not null && urls.TryGetValue(n.SlipPath, out var url) ? url : null))
+                .ToList(),
+            TotalCount = total,
+            Page = page,
+            PageSize = pageSize,
+            Summary = summary,
+        };
     }
 
     public async Task<GiftNoticeDto?> UpdateAsync(Guid id, GiftNoticeUpdateRequest request, CancellationToken ct = default)

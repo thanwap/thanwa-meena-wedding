@@ -17,3 +17,11 @@ public record GiftNoticeDto(
     bool Verified,
     DateTime CreatedAt
 );
+
+/// <summary>Whole-list figures for the cards above the table, not just the page shown.</summary>
+public record GiftNoticeSummaryDto(int VerifiedCount, decimal VerifiedTotal, int SlipCount);
+
+public class GiftNoticePageDto : PagedResult<GiftNoticeDto>
+{
+    public GiftNoticeSummaryDto Summary { get; set; } = new(0, 0, 0);
+}

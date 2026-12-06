@@ -1,7 +1,9 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { Pagination } from "@/components/pagination"
 import { PageHeader } from "@/components/admin/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -45,76 +47,90 @@ import {
   MAX_LABEL_LENGTH,
 } from "../seating/components/guest-label-dialog"
 import {
-  filterGuests,
-  guestStats,
-  partiesOf,
-  tableSeatsLeft,
+  guestsQuery,
+  seatsLeft,
   type GuestListItem,
+  type GuestPage,
+  type Party,
   type TableFilter,
+  type TableSeats,
 } from "./lib/guest-list"
 import {
   addGuest,
   assignGuests,
   deleteGuest,
-  getGuests,
+  getParties,
   setGuestLabel,
   type ActionResult,
 } from "./actions"
 
-export interface TableOption {
+/** A ticked guest. Kept with its table and name so selection survives paging. */
+interface Picked {
   id: number
+  tableId: number | null
   name: string
-  capacity: number
 }
 
 interface GuestsClientProps {
-  initialGuests: GuestListItem[]
-  tables: TableOption[]
+  data: GuestPage
+  search: string
+  table: TableFilter
   isSuperAdmin: boolean
 }
 
 export function GuestsClient({
-  initialGuests,
-  tables,
+  data,
+  search,
+  table: tableFilter,
   isSuperAdmin,
 }: GuestsClientProps) {
-  const [guests, setGuests] = useState(initialGuests)
-  const [search, setSearch] = useState("")
-  const [tableFilter, setTableFilter] = useState<TableFilter>("all")
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const router = useRouter()
+  const pathname = usePathname()
+  const { items: rows, stats } = data
+  const [searchInput, setSearchInput] = useState(search)
+  const [selected, setSelected] = useState<Map<number, Picked>>(new Map())
   const [isPending, startTransition] = useTransition()
 
   const [labelGuest, setLabelGuest] = useState<GuestListItem | null>(null)
-  const [moveIds, setMoveIds] = useState<number[] | null>(null)
+  const [moving, setMoving] = useState<Picked[] | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<GuestListItem | null>(null)
   const [addOpen, setAddOpen] = useState(false)
 
   const sortedTables = useMemo(
     () =>
-      [...tables].sort((a, b) =>
+      [...data.tables].sort((a, b) =>
         a.name.localeCompare(b.name, "th", { numeric: true })
       ),
-    [tables]
-  )
-  // API order: grouped by party (RSVP), owner first then companions.
-  const visible = useMemo(
-    () => filterGuests(guests, { search, table: tableFilter }),
-    [guests, search, tableFilter]
-  )
-  const stats = useMemo(() => guestStats(guests), [guests])
-  const parties = useMemo(() => partiesOf(guests), [guests])
-  const partySize = useMemo(
-    () => new Map(parties.map((p) => [p.rsvpId, p.size])),
-    [parties]
+    [data.tables]
   )
 
-  const visibleIds = visible.map((g) => g.id)
-  const selectedVisible = visibleIds.filter((id) => selected.has(id))
-  const allSelected =
-    visible.length > 0 && selectedVisible.length === visible.length
-  const someSelected = selectedVisible.length > 0 && !allSelected
+  function navigate(next: { search?: string; table?: TableFilter; page?: number }) {
+    const query = guestsQuery({
+      page: next.page ?? 1,
+      pageSize: data.pageSize,
+      search: next.search ?? search,
+      table: next.table ?? tableFilter,
+    })
+    router.push(`${pathname}?${query}`)
+  }
 
-  /** Runs an action, toasts the outcome, reloads the list on success. */
+  // Back/forward or a link changes the URL search: show it in the box.
+  useEffect(() => setSearchInput(search), [search])
+
+  // Debounced search → URL, back to page 1.
+  useEffect(() => {
+    if (searchInput.trim() === search.trim()) return
+    const timeout = setTimeout(() => navigate({ search: searchInput }), 400)
+    return () => clearTimeout(timeout)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput])
+
+  // Select-all works on the page shown; selection is kept across pages.
+  const selectedOnPage = rows.filter((g) => selected.has(g.id))
+  const allSelected = rows.length > 0 && selectedOnPage.length === rows.length
+  const someSelected = selectedOnPage.length > 0 && !allSelected
+
+  /** Runs an action, toasts the outcome, reloads the page's data on success. */
   function run(
     action: () => Promise<ActionResult>,
     success: string,
@@ -129,27 +145,33 @@ export function GuestsClient({
         }
         toast.success(success)
         after?.()
-        setGuests(await getGuests())
+        router.refresh()
       } catch (e) {
         toast.error((e as Error).message)
       }
     })
   }
 
-  function toggle(id: number) {
+  const pick = (g: GuestListItem): Picked => ({
+    id: g.id,
+    tableId: g.tableId,
+    name: guestDisplayName(g),
+  })
+
+  function toggle(g: GuestListItem) {
     setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      const next = new Map(prev)
+      if (next.has(g.id)) next.delete(g.id)
+      else next.set(g.id, pick(g))
       return next
     })
   }
 
   function toggleAll() {
     setSelected((prev) => {
-      const next = new Set(prev)
-      if (allSelected) visibleIds.forEach((id) => next.delete(id))
-      else visibleIds.forEach((id) => next.add(id))
+      const next = new Map(prev)
+      if (allSelected) rows.forEach((g) => next.delete(g.id))
+      else rows.forEach((g) => next.set(g.id, pick(g)))
       return next
     })
   }
@@ -172,16 +194,16 @@ export function GuestsClient({
     }
   }
 
-  const tableFilterItems: Record<string, string> = {
-    all: "All tables",
-    unassigned: "Unassigned",
-    ...Object.fromEntries(
-      sortedTables.map((t) => [
-        String(t.id),
-        `${t.name} (${t.capacity - tableSeatsLeft(t, guests, [])}/${t.capacity})`,
-      ])
-    ),
-  }
+  // An array, not an object: JS puts integer-like keys ("12") before "all" in an object.
+  const tableFilterOptions: [string, string][] = [
+    ["all", "All tables"],
+    ["unassigned", "Unassigned"],
+    ...sortedTables.map((t): [string, string] => [
+      String(t.id),
+      `${t.name} (${t.seated}/${t.capacity})`,
+    ]),
+  ]
+  const tableFilterItems = Object.fromEntries(tableFilterOptions)
 
   return (
     <div className="space-y-6">
@@ -219,8 +241,8 @@ export function GuestsClient({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Input
           placeholder="Search guest, real name or party…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           className="max-w-xs"
         />
         <Select
@@ -228,14 +250,14 @@ export function GuestsClient({
           value={String(tableFilter)}
           onValueChange={(v) => {
             if (!v) return
-            setTableFilter(v === "all" || v === "unassigned" ? v : Number(v))
+            navigate({ table: v === "all" || v === "unassigned" ? v : Number(v) })
           }}
         >
           <SelectTrigger className="w-64" aria-label="Filter by table">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {Object.entries(tableFilterItems).map(([value, label]) => (
+            {tableFilterOptions.map(([value, label]) => (
               <SelectItem key={value} value={value}>
                 {label}
               </SelectItem>
@@ -243,7 +265,7 @@ export function GuestsClient({
           </SelectContent>
         </Select>
         <span className="text-sm text-muted-foreground">
-          {visible.length} of {guests.length}
+          {data.totalCount} of {stats.total}
         </span>
       </div>
 
@@ -260,7 +282,7 @@ export function GuestsClient({
               <Button
                 size="sm"
                 disabled={isPending}
-                onClick={() => setMoveIds([...selected])}
+                onClick={() => setMoving([...selected.values()])}
               >
                 Move to table…
               </Button>
@@ -270,9 +292,9 @@ export function GuestsClient({
                 disabled={isPending}
                 onClick={() =>
                   run(
-                    () => assignGuests([...selected], null),
+                    () => assignGuests([...selected.keys()], null),
                     `Unassigned ${selected.size} guest(s)`,
-                    () => setSelected(new Set())
+                    () => setSelected(new Map())
                   )
                 }
               >
@@ -281,7 +303,7 @@ export function GuestsClient({
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setSelected(new Set())}
+                onClick={() => setSelected(new Map())}
               >
                 Clear
               </Button>
@@ -312,7 +334,7 @@ export function GuestsClient({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visible.length === 0 && (
+            {rows.length === 0 && (
               <TableRow>
                 <TableCell
                   colSpan={6}
@@ -322,7 +344,7 @@ export function GuestsClient({
                 </TableCell>
               </TableRow>
             )}
-            {visible.map((g) => (
+            {rows.map((g) => (
               <TableRow
                 key={g.id}
                 data-state={selected.has(g.id) ? "selected" : undefined}
@@ -331,7 +353,7 @@ export function GuestsClient({
                   <TableCell>
                     <Checkbox
                       checked={selected.has(g.id)}
-                      onCheckedChange={() => toggle(g.id)}
+                      onCheckedChange={() => toggle(g)}
                       aria-label={`Select ${guestDisplayName(g)}`}
                     />
                   </TableCell>
@@ -390,7 +412,7 @@ export function GuestsClient({
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => setMoveIds([g.id])}>
+                        <DropdownMenuItem onClick={() => setMoving([pick(g)])}>
                           {g.tableId ? "Move to table…" : "Assign to table…"}
                         </DropdownMenuItem>
                         {g.tableId && (
@@ -408,10 +430,10 @@ export function GuestsClient({
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           variant="destructive"
-                          disabled={partySize.get(g.rsvpId) === 1}
+                          disabled={g.partySize === 1}
                           onClick={() => setDeleteTarget(g)}
                         >
-                          {partySize.get(g.rsvpId) === 1
+                          {g.partySize === 1
                             ? "Remove guest (only guest — delete the RSVP)"
                             : "Remove guest…"}
                         </DropdownMenuItem>
@@ -424,6 +446,12 @@ export function GuestsClient({
           </TableBody>
         </Table>
       </div>
+      <Pagination
+        page={data.page}
+        pageSize={data.pageSize}
+        totalPages={data.totalPages}
+        totalCount={data.totalCount}
+      />
 
       <GuestLabelDialog
         guest={labelGuest}
@@ -439,18 +467,17 @@ export function GuestsClient({
       />
 
       <MoveDialog
-        guestIds={moveIds}
-        guests={guests}
+        guests={moving}
         tables={sortedTables}
         pending={isPending}
-        onClose={() => setMoveIds(null)}
+        onClose={() => setMoving(null)}
         onMove={(ids, table) =>
           run(
             () => assignGuests(ids, table.id),
             `Moved ${ids.length} guest(s) to ${table.name}`,
             () => {
-              setMoveIds(null)
-              setSelected(new Set())
+              setMoving(null)
+              setSelected(new Map())
             }
           )
         }
@@ -458,7 +485,6 @@ export function GuestsClient({
 
       <AddGuestDialog
         open={addOpen}
-        parties={parties}
         pending={isPending}
         onClose={() => setAddOpen(false)}
         onAdd={(rsvpId, label) =>
@@ -499,7 +525,7 @@ export function GuestsClient({
                   () => {
                     setDeleteTarget(null)
                     setSelected((prev) => {
-                      const next = new Set(prev)
+                      const next = new Map(prev)
                       next.delete(g.id)
                       return next
                     })
@@ -517,25 +543,25 @@ export function GuestsClient({
 }
 
 function MoveDialog({
-  guestIds,
   guests,
   tables,
   pending,
   onClose,
   onMove,
 }: {
-  guestIds: number[] | null
-  guests: GuestListItem[]
-  tables: TableOption[]
+  guests: Picked[] | null
+  tables: TableSeats[]
   pending: boolean
   onClose: () => void
-  onMove: (ids: number[], table: TableOption) => void
+  onMove: (ids: number[], table: TableSeats) => void
 }) {
   const [tableId, setTableId] = useState<string | null>(null)
-  const ids = guestIds ?? []
+  const moving = guests ?? []
+  const ids = moving.map((g) => g.id)
+  const names = moving.map((g) => g.name)
   const items = Object.fromEntries(
     tables.map((t) => {
-      const left = tableSeatsLeft(t, guests, ids)
+      const left = seatsLeft(t, moving)
       return [
         String(t.id),
         `${t.name} — ${left} seat${left === 1 ? "" : "s"} left`,
@@ -543,11 +569,10 @@ function MoveDialog({
     })
   )
   const chosen = tables.find((t) => String(t.id) === tableId)
-  const names = guests.filter((g) => ids.includes(g.id)).map(guestDisplayName)
 
   return (
     <Dialog
-      open={guestIds !== null}
+      open={guests !== null}
       onOpenChange={(o) => {
         if (!o) {
           setTableId(null)
@@ -580,7 +605,7 @@ function MoveDialog({
               <SelectItem
                 key={t.id}
                 value={String(t.id)}
-                disabled={tableSeatsLeft(t, guests, ids) < ids.length}
+                disabled={seatsLeft(t, moving) < ids.length}
               >
                 {items[String(t.id)]}
               </SelectItem>
@@ -609,21 +634,33 @@ function MoveDialog({
 
 function AddGuestDialog({
   open,
-  parties,
   pending,
   onClose,
   onAdd,
 }: {
   open: boolean
-  parties: { rsvpId: number; rsvpName: string; size: number }[]
   pending: boolean
   onClose: () => void
   onAdd: (rsvpId: number, label: string) => void
 }) {
   const [rsvpId, setRsvpId] = useState<string | null>(null)
   const [label, setLabel] = useState("")
+  const [parties, setParties] = useState<Party[] | null>(null)
+
+  // Loaded each time the dialog opens, so sizes are current; the list page does not need them.
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    getParties()
+      .then((p) => !cancelled && setParties(p))
+      .catch((e: Error) => toast.error(e.message))
+    return () => {
+      cancelled = true
+    }
+  }, [open])
+
   const items = Object.fromEntries(
-    parties.map((p) => [
+    (parties ?? []).map((p) => [
       String(p.rsvpId),
       `${p.rsvpName} (${p.size} guest${p.size === 1 ? "" : "s"})`,
     ])
@@ -632,6 +669,7 @@ function AddGuestDialog({
   function close() {
     setRsvpId(null)
     setLabel("")
+    setParties(null)
     onClose()
   }
 
@@ -654,10 +692,12 @@ function AddGuestDialog({
               onValueChange={(v) => setRsvpId(v)}
             >
               <SelectTrigger className="w-full" aria-label="Party">
-                <SelectValue placeholder="Choose a party" />
+                <SelectValue
+                  placeholder={parties ? "Choose a party" : "Loading parties…"}
+                />
               </SelectTrigger>
               <SelectContent>
-                {parties.map((p) => (
+                {(parties ?? []).map((p) => (
                   <SelectItem
                     key={p.rsvpId}
                     value={String(p.rsvpId)}

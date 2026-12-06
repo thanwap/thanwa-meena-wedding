@@ -4,12 +4,12 @@ import {
   guestSubtitle,
   guestTableName,
   matchesGuestSearch,
+  sortByParty,
 } from "../app/admin/seating/lib/guest-name"
 import {
-  filterGuests,
-  guestStats,
-  partiesOf,
-  tableSeatsLeft,
+  guestsQuery,
+  parseTableFilter,
+  seatsLeft,
   type GuestListItem,
 } from "../app/admin/guests/lib/guest-list"
 
@@ -24,6 +24,7 @@ const guest = (over: Partial<GuestListItem>): GuestListItem => ({
   rsvpStatus: "pending",
   dietary: null,
   tableName: null,
+  partySize: 1,
   ...over,
 })
 
@@ -59,34 +60,41 @@ describe("guest name helpers", () => {
   })
 })
 
+describe("sortByParty", () => {
+  it("groups by party, owner then companions, without changing the input", () => {
+    const list = [
+      guest({ id: 1, rsvpId: 11, sortOrder: 1 }),
+      guest({ id: 2, rsvpId: 10, sortOrder: 2 }),
+      guest({ id: 3, rsvpId: 11, sortOrder: 2 }),
+      guest({ id: 4, rsvpId: 10, sortOrder: 1 }),
+    ]
+    expect(sortByParty(list).map((g) => g.id)).toEqual([4, 2, 1, 3])
+    expect(list.map((g) => g.id)).toEqual([1, 2, 3, 4])
+  })
+})
+
 describe("guest list", () => {
-  const list = [
-    guest({ id: 1, tableId: 5, tableName: "A" }),
-    guest({ id: 2, rsvpId: 11, rsvpName: "ต่าย", name: "ต่าย" }),
-    guest({ id: 3, rsvpId: 11, rsvpName: "ต่าย", name: "ต่าย (ผู้ติดตามคนที่ 1)", tableId: 6, tableName: "B" }),
-  ]
-
-  it("filters by table, unassigned and search together", () => {
-    expect(filterGuests(list, { search: "", table: "all" }).map((g) => g.id)).toEqual([1, 2, 3])
-    expect(filterGuests(list, { search: "", table: "unassigned" }).map((g) => g.id)).toEqual([2])
-    expect(filterGuests(list, { search: "", table: 6 }).map((g) => g.id)).toEqual([3])
-    expect(filterGuests(list, { search: "ต่าย", table: "all" }).map((g) => g.id)).toEqual([2, 3])
+  it("seats left adds back the guests being moved off that table", () => {
+    const table = { id: 5, name: "A", capacity: 4, seated: 3 }
+    expect(seatsLeft(table, [])).toBe(1)
+    expect(seatsLeft(table, [{ tableId: 5 }, { tableId: 5 }])).toBe(3)
+    expect(seatsLeft(table, [{ tableId: 6 }, { tableId: null }])).toBe(1)
   })
 
-  it("counts total, seated and unassigned", () => {
-    expect(guestStats(list)).toEqual({ total: 3, seated: 2, unassigned: 1 })
+  it("parses the table filter from the URL", () => {
+    expect(parseTableFilter(undefined)).toBe("all")
+    expect(parseTableFilter("unassigned")).toBe("unassigned")
+    expect(parseTableFilter("12")).toBe(12)
+    expect(parseTableFilter("abc")).toBe("all")
   })
 
-  it("lists each party once, sorted by name", () => {
-    expect(partiesOf(list)).toEqual([
-      { rsvpId: 10, rsvpName: "จอย", size: 1 },
-      { rsvpId: 11, rsvpName: "ต่าย", size: 2 },
-    ])
-  })
-
-  it("seats left ignores guests that are being moved", () => {
-    const table = { id: 5, capacity: 2 }
-    expect(tableSeatsLeft(table, list, [])).toBe(1)
-    expect(tableSeatsLeft(table, list, [1])).toBe(2)
+  it("builds the API query, leaving out defaults", () => {
+    expect(guestsQuery({ page: 1, pageSize: 20, search: "", table: "all" })).toBe("page=1&pageSize=20")
+    expect(guestsQuery({ page: 2, pageSize: 50, search: " อ้อม ", table: 7 })).toBe(
+      "page=2&pageSize=50&search=%E0%B8%AD%E0%B9%89%E0%B8%AD%E0%B8%A1&table=7",
+    )
+    expect(guestsQuery({ page: 1, pageSize: 20, search: "", table: "unassigned" })).toBe(
+      "page=1&pageSize=20&table=unassigned",
+    )
   })
 })

@@ -183,6 +183,157 @@ public class SeatingServiceTests
         Assert.All(list.Where(g => g.RsvpName == "Waiting"), g => Assert.Null(g.TableId));
     }
 
+    // ── Order inside a table ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task GetOverviewAsync_ListsTableGuestsByParty_OwnerThenCompanions()
+    {
+        using var db = CreateInMemoryDb();
+        var table = AddTable(db, capacity: 8);
+        await db.SaveChangesAsync();
+        AddRsvp(db, "A", guests: 3, tableId: table.Id);
+        AddRsvp(db, "B", guests: 2, tableId: table.Id);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var overview = await service.GetOverviewAsync();
+
+        Assert.Equal(new[] { "A", "A (1)", "A (2)", "B", "B (1)" },
+            overview.Tables.Single().Guests.Select(g => g.Name));
+    }
+
+    [Fact]
+    public async Task SearchGuestsAsync_ListsTableMatesByParty()
+    {
+        using var db = CreateInMemoryDb();
+        var table = AddTable(db, capacity: 8);
+        await db.SaveChangesAsync();
+        AddRsvp(db, "A", guests: 2, tableId: table.Id);
+        AddRsvp(db, "B", guests: 2, tableId: table.Id);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var result = Assert.Single(await service.SearchGuestsAsync("B (1)"));
+
+        Assert.Equal(new[] { "A", "A (1)", "B", "B (1)" }, result.Table!.Guests);
+    }
+
+    // ── Paged list ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ListGuestsPagedAsync_ReturnsOnePage_InPartyOrder()
+    {
+        using var db = CreateInMemoryDb();
+        for (var i = 1; i <= 5; i++) AddRsvp(db, $"P{i}", guests: 5, tableId: null);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var page = await service.ListGuestsPagedAsync(new GuestListQuery(Page: 2, PageSize: 10));
+
+        Assert.Equal(25, page.TotalCount);
+        Assert.Equal(3, page.TotalPages);
+        Assert.Equal(10, page.Items.Count);
+        Assert.Equal(new[] { "P3", "P3", "P3", "P3", "P3", "P4", "P4", "P4", "P4", "P4" },
+            page.Items.Select(g => g.RsvpName));
+        Assert.Equal(Enumerable.Range(1, 5).Concat(Enumerable.Range(1, 5)),
+            page.Items.Select(g => g.SortOrder));
+    }
+
+    [Fact]
+    public async Task ListGuestsPagedAsync_SearchMatchesName_Label_AndParty_IgnoringCase()
+    {
+        using var db = CreateInMemoryDb();
+        var joy = AddRsvp(db, "Joy", guests: 2, tableId: null);
+        AddRsvp(db, "Ann", guests: 1, tableId: null);
+        await db.SaveChangesAsync();
+        joy.Guests.Single(g => g.SortOrder == 2).Label = "Aom";
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var byLabel = await service.ListGuestsPagedAsync(new GuestListQuery(Search: " aOM "));
+        var byParty = await service.ListGuestsPagedAsync(new GuestListQuery(Search: "joy"));
+        var byName = await service.ListGuestsPagedAsync(new GuestListQuery(Search: "ANN"));
+
+        Assert.Equal("Aom", Assert.Single(byLabel.Items).Label);
+        Assert.Equal(2, byParty.TotalCount);
+        Assert.Equal("Ann", Assert.Single(byName.Items).Name);
+    }
+
+    [Fact]
+    public async Task ListGuestsPagedAsync_FiltersByTable_OrUnassigned()
+    {
+        using var db = CreateInMemoryDb();
+        var table = AddTable(db, capacity: 8);
+        await db.SaveChangesAsync();
+        AddRsvp(db, "Seated", guests: 3, tableId: table.Id);
+        AddRsvp(db, "Waiting", guests: 2, tableId: null);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var atTable = await service.ListGuestsPagedAsync(new GuestListQuery(Table: table.Id.ToString()));
+        var unassigned = await service.ListGuestsPagedAsync(new GuestListQuery(Table: "unassigned"));
+        var all = await service.ListGuestsPagedAsync(new GuestListQuery(Table: "all"));
+
+        Assert.Equal(3, atTable.TotalCount);
+        Assert.All(atTable.Items, g => Assert.Equal(table.Id, g.TableId));
+        Assert.Equal(2, unassigned.TotalCount);
+        Assert.Equal(5, all.TotalCount);
+    }
+
+    [Fact]
+    public async Task ListGuestsPagedAsync_StatsAndTableSeats_CoverEveryLiveGuest_NotTheFilter()
+    {
+        using var db = CreateInMemoryDb();
+        var table = AddTable(db, capacity: 8);
+        await db.SaveChangesAsync();
+        AddRsvp(db, "Seated", guests: 3, tableId: table.Id);
+        AddRsvp(db, "Waiting", guests: 2, tableId: null);
+        AddRsvp(db, "Ghost", guests: 2, tableId: table.Id, deleted: true);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var page = await service.ListGuestsPagedAsync(new GuestListQuery(Search: "waiting"));
+
+        Assert.Equal(new GuestStatsDto(5, 3, 2), page.Stats);
+        var seats = Assert.Single(page.Tables);
+        Assert.Equal(new TableSeatsDto(table.Id, "T", 8, 3), seats);
+        Assert.DoesNotContain(page.Items, g => g.RsvpName == "Ghost");
+    }
+
+    [Fact]
+    public async Task ListGuestsPagedAsync_ItemsCarryPartySize()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvp(db, "Trio", guests: 3, tableId: null);
+        AddRsvp(db, "Solo", guests: 1, tableId: null);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var page = await service.ListGuestsPagedAsync(new GuestListQuery());
+
+        Assert.All(page.Items.Where(g => g.RsvpName == "Trio"), g => Assert.Equal(3, g.PartySize));
+        Assert.Equal(1, page.Items.Single(g => g.RsvpName == "Solo").PartySize);
+    }
+
+    [Fact]
+    public async Task ListPartiesAsync_ListsAttendingLiveParties_WithSize()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvp(db, "Bee", guests: 2, tableId: null);
+        AddRsvp(db, "Ant", guests: 1, tableId: null);
+        AddRsvp(db, "Ghost", guests: 1, tableId: null, deleted: true);
+        AddRsvp(db, "Gone", guests: 1, tableId: null).Status = "cancelled";
+        var declined = AddRsvp(db, "No", guests: 0, tableId: null);
+        declined.Attending = false;
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var parties = await service.ListPartiesAsync();
+
+        Assert.Equal(new[] { "Ant", "Bee" }, parties.Select(p => p.RsvpName));
+        Assert.Equal(2, parties.Single(p => p.RsvpName == "Bee").Size);
+    }
+
     // ── Add ──────────────────────────────────────────────────────────────────
 
     [Fact]

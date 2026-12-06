@@ -104,8 +104,17 @@ public class SeatingController : ControllerBase
         return Ok(guests);
     }
 
+    /// <summary>One page of guests; table is "all", "unassigned" or a table id.</summary>
     [HttpGet("guests")]
-    public async Task<IActionResult> ListGuests() => Ok(await _service.ListGuestsAsync());
+    public async Task<IActionResult> ListGuests(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? search = null,
+        [FromQuery] string? table = null) =>
+        Ok(await _service.ListGuestsPagedAsync(new GuestListQuery(page, pageSize, search, table)));
+
+    [HttpGet("guests/parties")]
+    public async Task<IActionResult> ListParties() => Ok(await _service.ListPartiesAsync());
 
     [HttpGet("guests/export.csv")]
     public async Task<IActionResult> ExportGuestsCsv()

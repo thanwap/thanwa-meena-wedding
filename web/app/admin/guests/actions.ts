@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { adminFetch } from "@/lib/admin-fetch"
-import type { GuestListItem } from "./lib/guest-list"
+import { guestsQuery, type GuestPage, type GuestsParams, type Party } from "./lib/guest-list"
 
 // Mutations return the API's error instead of throwing: a thrown server-action
 // error reaches the client in production as a bare digest.
@@ -19,9 +19,16 @@ async function toResult(res: Response, what: string): Promise<ActionResult> {
   return { ok: false, error: body?.error ?? `Failed to ${what} (${res.status})` }
 }
 
-export async function getGuests(): Promise<GuestListItem[]> {
-  const res = await adminFetch("/api/seating/guests", { cache: "no-store" })
+export async function getGuests(params: GuestsParams): Promise<GuestPage> {
+  const res = await adminFetch(`/api/seating/guests?${guestsQuery(params)}`, { cache: "no-store" })
   if (!res.ok) throw new Error(`Failed to fetch guests: ${res.status}`)
+  return res.json()
+}
+
+/** Parties a guest can be added to, for the Add guest dialog. */
+export async function getParties(): Promise<Party[]> {
+  const res = await adminFetch("/api/seating/guests/parties", { cache: "no-store" })
+  if (!res.ok) throw new Error(`Failed to fetch parties: ${res.status}`)
   return res.json()
 }
 

@@ -65,7 +65,9 @@ public class GiftNoticesController : ControllerBase
     // ── Admin ──────────────────────────────────────────────────────────────────
 
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct) => Ok(await _service.ListAsync(ct));
+    public async Task<IActionResult> List(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Ok(await _service.ListAsync(page, pageSize, ct));
 
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] GiftNoticeUpdateRequest request, CancellationToken ct)

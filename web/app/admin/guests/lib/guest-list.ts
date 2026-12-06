@@ -1,5 +1,3 @@
-import { matchesGuestSearch } from "../../seating/lib/guest-name"
-
 export interface GuestListItem {
   id: number
   rsvpId: number
@@ -11,25 +9,32 @@ export interface GuestListItem {
   rsvpStatus: string
   dietary: string | null
   tableName: string | null
+  /** Guests in this guest's party; 1 means it cannot be removed (delete the RSVP instead). */
+  partySize: number
 }
 
-export type TableFilter = "all" | "unassigned" | number
-
-export function filterGuests(
-  guests: GuestListItem[],
-  { search, table }: { search: string; table: TableFilter },
-): GuestListItem[] {
-  return guests.filter(
-    (g) =>
-      (table === "all" ||
-        (table === "unassigned" ? g.tableId === null : g.tableId === table)) &&
-      matchesGuestSearch(g, search),
-  )
+export interface GuestStats {
+  total: number
+  seated: number
+  unassigned: number
 }
 
-export function guestStats(guests: GuestListItem[]) {
-  const seated = guests.filter((g) => g.tableId !== null).length
-  return { total: guests.length, seated, unassigned: guests.length - seated }
+export interface TableSeats {
+  id: number
+  name: string
+  capacity: number
+  seated: number
+}
+
+/** One page from `GET /api/seating/guests`; stats and tables cover every guest, not the filter. */
+export interface GuestPage {
+  items: GuestListItem[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
+  stats: GuestStats
+  tables: TableSeats[]
 }
 
 export interface Party {
@@ -38,23 +43,31 @@ export interface Party {
   size: number
 }
 
-export function partiesOf(guests: GuestListItem[]): Party[] {
-  const byId = new Map<number, Party>()
-  for (const g of guests) {
-    const p = byId.get(g.rsvpId)
-    if (p) p.size++
-    else byId.set(g.rsvpId, { rsvpId: g.rsvpId, rsvpName: g.rsvpName, size: 1 })
-  }
-  return [...byId.values()].sort((a, b) => a.rsvpName.localeCompare(b.rsvpName, "th"))
+export type TableFilter = "all" | "unassigned" | number
+
+export function parseTableFilter(value: string | undefined): TableFilter {
+  if (value === "unassigned") return "unassigned"
+  const id = Number(value)
+  return value && Number.isInteger(id) && id > 0 ? id : "all"
 }
 
-/** Seats free at a table if the guests in `moving` were taken off it first. */
-export function tableSeatsLeft(
-  table: { id: number; capacity: number },
-  guests: GuestListItem[],
-  moving: number[],
-): number {
-  const movingSet = new Set(moving)
-  const seated = guests.filter((g) => g.tableId === table.id && !movingSet.has(g.id)).length
-  return table.capacity - seated
+export interface GuestsParams {
+  page: number
+  pageSize: number
+  search: string
+  table: TableFilter
+}
+
+/** Query string for the API (and the page URL), defaults left out. */
+export function guestsQuery({ page, pageSize, search, table }: GuestsParams): string {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  if (search.trim()) params.set("search", search.trim())
+  if (table !== "all") params.set("table", String(table))
+  return params.toString()
+}
+
+/** Seats free at a table once the guests being moved have left their current tables. */
+export function seatsLeft(table: TableSeats, moving: { tableId: number | null }[]): number {
+  const leaving = moving.filter((m) => m.tableId === table.id).length
+  return table.capacity - table.seated + leaving
 }

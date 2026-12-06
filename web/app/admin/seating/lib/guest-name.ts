@@ -37,3 +37,8 @@ export function matchesGuestSearch(g: NamedGuest, query: string): boolean {
   if (!q) return true
   return [g.name, g.label ?? "", g.rsvpName].some((s) => s.toLowerCase().includes(q))
 }
+
+/** Same order as the API: grouped by party (RSVP), owner first then companions. Returns a new array. */
+export function sortByParty<T extends { rsvpId: number; sortOrder: number }>(guests: T[]): T[] {
+  return [...guests].sort((a, b) => a.rsvpId - b.rsvpId || a.sortOrder - b.sortOrder)
+}

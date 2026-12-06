@@ -43,7 +43,7 @@ public class GiftNoticesApiTests : IClassFixture<CustomWebApplicationFactory>
         _client.PostAsJsonAsync("/api/gift-notices", new GiftNoticeCreateRequest(giver, at, amount, slipId));
 
     private async Task<GiftNoticeDto> FindAsync(string giver) =>
-        (await _client.GetFromJsonAsync<List<GiftNoticeDto>>("/api/gift-notices"))!.Single(n => n.Giver == giver);
+        (await _client.GetFromJsonAsync<GiftNoticePageDto>("/api/gift-notices?pageSize=100"))!.Items.Single(n => n.Giver == giver);
 
     [Fact]
     public async Task SlipFirst_ThenNotice_AdminSeesSignedSlip()

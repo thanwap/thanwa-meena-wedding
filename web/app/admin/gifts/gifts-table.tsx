@@ -25,8 +25,15 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { PageHeader } from "@/components/admin/page-header"
+import { Pagination } from "@/components/pagination"
 import { parseAmount } from "@/lib/gift-notice"
-import { deleteAllSlips, deleteGiftNotice, updateGiftNotice, type GiftNoticeDto } from "./actions"
+import {
+  deleteAllSlips,
+  deleteGiftNotice,
+  updateGiftNotice,
+  type GiftNoticeDto,
+  type GiftNoticePage,
+} from "./actions"
 
 /** Signed slip URLs live 5 minutes; refetch a little before that. */
 const SLIP_URL_TTL_MS = 4 * 60 * 1000
@@ -40,7 +47,9 @@ const bangkokTime = new Intl.DateTimeFormat("th-TH", {
 })
 const baht = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 })
 
-export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[] }) {
+export function GiftsTable({ data }: { data: GiftNoticePage }) {
+  const initialNotices = data.items
+  const { summary } = data
   const router = useRouter()
   const [notices, setNotices] = useState(initialNotices)
   const [viewing, setViewing] = useState<GiftNoticeDto | null>(null)
@@ -59,9 +68,7 @@ export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[]
     loadedAt.current = Date.now()
   }, [initialNotices])
 
-  const verified = notices.filter((n) => n.verified)
-  const verifiedTotal = verified.reduce((sum, n) => sum + (n.amount ?? 0), 0)
-  const slipCount = notices.filter((n) => n.hasSlip).length
+  const slipCount = summary.slipCount
 
   function replace(updated: GiftNoticeDto) {
     // PATCH responses carry no slip URL — keep the one we have
@@ -70,8 +77,12 @@ export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[]
 
   async function save(notice: GiftNoticeDto, fields: { amount: number | null; verified: boolean }) {
     const result = await updateGiftNotice(notice.id, fields)
-    if (result.success) replace(result.data)
-    else toast.error(result.error)
+    if (!result.success) {
+      toast.error(result.error)
+      return
+    }
+    replace(result.data)
+    router.refresh() // summary cards cover every notice, so they come from the API
   }
 
   function openSlip(notice: GiftNoticeDto) {
@@ -86,6 +97,7 @@ export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[]
     setBusy(false)
     if (!result.success) return toast.error(result.error)
     setNotices((list) => list.filter((n) => n.id !== deleting.id))
+    router.refresh()
     toast.success(`Deleted notice from "${deleting.giver}".`)
     setDeleting(null)
   }
@@ -96,6 +108,7 @@ export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[]
     setBusy(false)
     if (!result.success) return toast.error(result.error)
     setNotices((list) => list.map((n) => ({ ...n, hasSlip: false, slipUrl: null })))
+    router.refresh()
     toast.success(`Deleted ${result.data} slip image${result.data === 1 ? "" : "s"}. Notices are kept.`)
     setWipeOpen(false)
   }
@@ -117,9 +130,9 @@ export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[]
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <Stat label="Notices" value={String(notices.length)} />
-        <Stat label="Verified" value={`${verified.length} / ${notices.length}`} />
-        <Stat label="Verified total (฿)" value={baht.format(verifiedTotal)} className="tabular-nums" />
+        <Stat label="Notices" value={String(data.totalCount)} />
+        <Stat label="Verified" value={`${summary.verifiedCount} / ${data.totalCount}`} />
+        <Stat label="Verified total (฿)" value={baht.format(summary.verifiedTotal)} className="tabular-nums" />
       </div>
 
       <Card>
@@ -181,6 +194,14 @@ export function GiftsTable({ initialNotices }: { initialNotices: GiftNoticeDto[]
           </Table>
         </CardContent>
       </Card>
+      {data.totalCount > 0 && (
+        <Pagination
+          page={data.page}
+          pageSize={data.pageSize}
+          totalPages={data.totalPages}
+          totalCount={data.totalCount}
+        />
+      )}
 
       <Dialog open={viewingNow !== null} onOpenChange={(open) => !open && setViewing(null)}>
         <DialogContent className="sm:max-w-md">

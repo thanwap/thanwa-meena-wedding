@@ -294,24 +294,95 @@ public class SeatingService : ISeatingService
                 ? null
                 : new TableSearchResultDto(
                     g.Table.Name,
-                    g.Table.Guests.OrderBy(tg => tg.SortOrder).Select(tg => tg.Label ?? tg.Name).ToList())
+                    g.Table.Guests.OrderBy(tg => tg.RsvpId).ThenBy(tg => tg.SortOrder).Select(tg => tg.Label ?? tg.Name).ToList())
         )).ToList();
     }
 
-    public async Task<List<GuestListItemDto>> ListGuestsAsync()
-    {
-        // Include(Rsvp) is a required navigation with the soft-delete filter, so guests of
-        // deleted RSVPs drop out here, the same as on the seating chart.
-        var guests = await _db.Guests
-            .Include(g => g.Rsvp)
-            .Include(g => g.Table)
+    /// <summary>
+    /// Guests whose RSVP is not soft-deleted. The explicit Any() keeps ghosts out even where the
+    /// query never touches the Rsvp navigation (counts, grouping).
+    /// </summary>
+    private IQueryable<Guest> LiveGuests() =>
+        _db.Guests.Where(g => _db.Rsvps.Any(r => r.Id == g.RsvpId));
+
+    /// <summary>Projection straight to the DTO: one SQL query, no tracked entities.</summary>
+    private IQueryable<GuestListItemDto> ToListItems(IQueryable<Guest> guests) =>
+        guests
             .OrderBy(g => g.RsvpId)
             .ThenBy(g => g.SortOrder)
+            .ThenBy(g => g.Id)
+            .Select(g => new GuestListItemDto(
+                g.Id, g.RsvpId, g.TableId, g.Name, g.Label, g.SortOrder,
+                g.Rsvp.Name, g.Rsvp.Status, g.Rsvp.Dietary,
+                g.Table != null ? g.Table.Name : null,
+                _db.Guests.Count(x => x.RsvpId == g.RsvpId)));
+
+    /// <summary>Every live guest, unpaged. Used by the CSV export.</summary>
+    public Task<List<GuestListItemDto>> ListGuestsAsync() =>
+        ToListItems(LiveGuests()).ToListAsync();
+
+    public async Task<GuestPageDto> ListGuestsPagedAsync(GuestListQuery query)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var filtered = LiveGuests();
+        var search = query.Search?.Trim().ToLower();
+        if (!string.IsNullOrEmpty(search))
+        {
+            filtered = filtered.Where(g =>
+                g.Name.ToLower().Contains(search)
+                || (g.Label != null && g.Label.ToLower().Contains(search))
+                || g.Rsvp.Name.ToLower().Contains(search));
+        }
+        if (query.Table == "unassigned")
+            filtered = filtered.Where(g => g.TableId == null);
+        else if (int.TryParse(query.Table, out var tableId))
+            filtered = filtered.Where(g => g.TableId == tableId);
+
+        var total = await filtered.CountAsync();
+        var items = await ToListItems(filtered)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync();
 
-        return guests.Select(g => new GuestListItemDto(
-            g.Id, g.RsvpId, g.TableId, g.Name, g.Label, g.SortOrder,
-            g.Rsvp.Name, g.Rsvp.Status, g.Rsvp.Dietary, g.Table?.Name)).ToList();
+        // One grouped count gives both the stats and the seats taken per table.
+        var byTable = await LiveGuests()
+            .GroupBy(g => g.TableId)
+            .Select(grp => new { TableId = grp.Key, Count = grp.Count() })
+            .ToListAsync();
+        var seated = byTable.Where(x => x.TableId != null).ToDictionary(x => x.TableId!.Value, x => x.Count);
+        var unassigned = byTable.FirstOrDefault(x => x.TableId == null)?.Count ?? 0;
+        var seatedTotal = seated.Values.Sum();
+
+        var tables = await _db.WeddingTables
+            .OrderBy(t => t.Id)
+            .Select(t => new { t.Id, t.Name, t.Capacity })
+            .ToListAsync();
+
+        return new GuestPageDto
+        {
+            Items = items,
+            TotalCount = total,
+            Page = page,
+            PageSize = pageSize,
+            Stats = new GuestStatsDto(seatedTotal + unassigned, seatedTotal, unassigned),
+            Tables = tables
+                .Select(t => new TableSeatsDto(t.Id, t.Name, t.Capacity, seated.GetValueOrDefault(t.Id)))
+                .ToList(),
+        };
+    }
+
+    /// <summary>Parties a guest can be added to: attending, not cancelled, not deleted.</summary>
+    public async Task<List<PartyDto>> ListPartiesAsync()
+    {
+        var parties = await _db.Rsvps
+            .Where(r => r.Attending && r.Status != "cancelled")
+            .Select(r => new PartyDto(r.Id, r.Name, r.Guests.Count))
+            .ToListAsync();
+        // Thai-aware sort in memory; the list is one row per RSVP.
+        var thai = StringComparer.Create(new System.Globalization.CultureInfo("th-TH"), ignoreCase: true);
+        return parties.OrderBy(p => p.RsvpName, thai).ToList();
     }
 
     public async Task<GuestDto> AddGuestAsync(GuestCreateRequest request)
@@ -444,7 +515,8 @@ public class SeatingService : ISeatingService
 
     private static WeddingTableDto ToTableDto(WeddingTable t) =>
         new(t.Id, t.Name, t.Capacity, t.Shape, t.PositionX, t.PositionY,
-            t.Guests.OrderBy(g => g.SortOrder).Select(ToGuestDto).ToList());
+            // Grouped by party (owner, then companions), so a party sits together in the list.
+            t.Guests.OrderBy(g => g.RsvpId).ThenBy(g => g.SortOrder).Select(ToGuestDto).ToList());
 
     private static GuestDto ToGuestDto(Guest g) =>
         new(g.Id, g.RsvpId, g.TableId, g.Name, g.SortOrder, g.Rsvp.Name, g.Label);

@@ -21,8 +21,24 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
   return body.error ?? `${fallback} (HTTP ${res.status})`
 }
 
-export async function getGiftNotices(): Promise<GiftNoticeDto[]> {
-  const res = await adminFetch("/api/gift-notices", { cache: "no-store" })
+/** Whole-list figures for the cards, not just the page shown. */
+export interface GiftNoticeSummary {
+  verifiedCount: number
+  verifiedTotal: number
+  slipCount: number
+}
+
+export interface GiftNoticePage {
+  items: GiftNoticeDto[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
+  summary: GiftNoticeSummary
+}
+
+export async function getGiftNotices(page: number, pageSize: number): Promise<GiftNoticePage> {
+  const res = await adminFetch(`/api/gift-notices?page=${page}&pageSize=${pageSize}`, { cache: "no-store" })
   if (!res.ok) throw new Error(`Failed to fetch gift notices: ${res.status}`)
   return res.json()
 }
