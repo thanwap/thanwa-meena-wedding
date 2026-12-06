@@ -131,7 +131,7 @@ export function GuestbookExperience({ entries }: { entries: GuestbookEntryDto[] 
         ) : (
           <p className="font-[family-name:var(--font-thai)] text-[15px]" style={{ color: "var(--c-muted)" }}>
             {state.letters.length > 0
-              ? `จดหมาย ${state.letters.length} ฉบับในกล่อง · แตะเพื่ออ่าน`
+              ? "แตะจดหมายในกล่องเพื่ออ่าน"
               : "กล่องยังว่างอยู่ · มาเป็นคนแรกที่ส่งคำอวยพรกัน"}
           </p>
         )}
