@@ -111,4 +111,47 @@ public class RsvpApiTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal("confirmed", updated!.Status);
         Assert.Equal(created.Id, updated.Id);
     }
+
+    [Fact]
+    public async Task Patch_InvalidStatus_Returns400()
+    {
+        var post = await _client.PostAsJsonAsync("/api/rsvps",
+            new RsvpCreateRequest(true, "Bad Status Guest", 1, null, null, null));
+        var created = await post.Content.ReadFromJsonAsync<RsvpDto>();
+
+        var patch = await _client.PatchAsJsonAsync($"/api/rsvps/{created!.Id}", new RsvpUpdateRequest("gone"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, patch.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelThenRestore_RemovesAndRecreatesGuests()
+    {
+        const string name = "Cancel Restore Guest";
+        var post = await _client.PostAsJsonAsync("/api/rsvps", new RsvpCreateRequest(true, name, 2, null, null, null));
+        var created = await post.Content.ReadFromJsonAsync<RsvpDto>();
+        Assert.Equal(2, await GuestCount(name));
+
+        var cancel = await _client.PatchAsJsonAsync($"/api/rsvps/{created!.Id}", new RsvpUpdateRequest("cancelled"));
+        Assert.Equal("cancelled", (await cancel.Content.ReadFromJsonAsync<RsvpDto>())!.Status);
+        Assert.Equal(0, await GuestCount(name));
+
+        var regenerate = await _client.PostAsJsonAsync("/api/seating/guests/regenerate", new GuestGenerateRequest(created.Id));
+        Assert.Equal(HttpStatusCode.BadRequest, regenerate.StatusCode);
+
+        var count = await _client.PatchAsJsonAsync($"/api/rsvps/{created.Id}/guest-count", new RsvpUpdateGuestCountRequest(3));
+        Assert.Equal(HttpStatusCode.OK, count.StatusCode);
+        Assert.Equal(0, await GuestCount(name));
+
+        var restore = await _client.PatchAsJsonAsync($"/api/rsvps/{created.Id}", new RsvpUpdateRequest("pending"));
+        Assert.Equal("pending", (await restore.Content.ReadFromJsonAsync<RsvpDto>())!.Status);
+        Assert.Equal(3, await GuestCount(name));
+    }
+
+    private async Task<int> GuestCount(string rsvpName)
+    {
+        var page = await _client.GetFromJsonAsync<GuestPageDto>(
+            $"/api/seating/guests?search={Uri.EscapeDataString(rsvpName)}&pageSize=100");
+        return page!.Items.Count(g => g.RsvpName == rsvpName);
+    }
 }

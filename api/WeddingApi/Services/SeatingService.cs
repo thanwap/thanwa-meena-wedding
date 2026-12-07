@@ -251,6 +251,11 @@ public class SeatingService : ISeatingService
 
     public async Task<List<GuestDto>> RegenerateGuestsForRsvpAsync(int rsvpId)
     {
+        var status = await _db.Rsvps.Where(r => r.Id == rsvpId).Select(r => r.Status).FirstOrDefaultAsync()
+            ?? throw new ArgumentException($"RSVP {rsvpId} not found.");
+        if (status == "cancelled")
+            throw new InvalidOperationException("Cannot regenerate guests for a cancelled RSVP. Restore it first.");
+
         await DeleteGuestsByRsvpAsync(rsvpId);
         var guests = await GenerateGuestsForRsvpAsync(rsvpId);
         await SyncRsvpStatusAsync(rsvpId);

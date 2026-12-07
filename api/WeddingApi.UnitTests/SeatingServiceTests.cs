@@ -555,4 +555,17 @@ public class SeatingServiceTests
         Assert.Equal(3, lines.Length);
         Assert.Contains(lines, l => l.StartsWith("\"Joy, Jr (1)\",พี่อ้อม,\"Joy, Jr\",T,"));
     }
+
+    [Fact]
+    public async Task RegenerateGuestsForRsvpAsync_CancelledRsvp_Throws()
+    {
+        using var db = CreateInMemoryDb();
+        var rsvp = AddRsvp(db, "Cancelled", 0, null);
+        rsvp.Status = "cancelled";
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RegenerateGuestsForRsvpAsync(rsvp.Id));
+        Assert.Empty(db.Guests.Where(g => g.RsvpId == rsvp.Id));
+    }
 }

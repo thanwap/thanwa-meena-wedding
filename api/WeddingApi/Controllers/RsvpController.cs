@@ -12,6 +12,7 @@ namespace WeddingApi.Controllers;
 public class RsvpController : ControllerBase
 {
     private readonly IRsvpService _service;
+    private static readonly string[] ValidStatuses = ["pending", "confirmed", "cancelled"];
 
     public RsvpController(IRsvpService service)
     {
@@ -98,6 +99,9 @@ public class RsvpController : ControllerBase
     [HttpPatch("{id:int}")]
     public async Task<IActionResult> UpdateStatus(int id, [FromBody] RsvpUpdateRequest request)
     {
+        if (!ValidStatuses.Contains(request.Status))
+            return BadRequest(new { error = "Invalid status." });
+
         var updated = await _service.UpdateStatusAsync(id, request);
         return updated is null ? NotFound() : Ok(updated);
     }
@@ -129,8 +133,7 @@ public class RsvpController : ControllerBase
     [HttpPost("batch-status")]
     public async Task<IActionResult> BatchUpdateStatus([FromBody] BatchUpdateStatusRequest request)
     {
-        var validStatuses = new[] { "pending", "confirmed", "cancelled" };
-        if (!validStatuses.Contains(request.Status))
+        if (!ValidStatuses.Contains(request.Status))
             return BadRequest(new { error = "Invalid status." });
         if (request.Ids is null || request.Ids.Count == 0)
             return BadRequest(new { error = "No IDs provided." });

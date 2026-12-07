@@ -39,7 +39,16 @@ import {
 } from "@/components/ui/table"
 import { Pagination } from "@/components/pagination"
 import { Checkbox } from "@/components/ui/checkbox"
-import { deleteRsvp, createRsvp, batchDelete, regenerateGuests, updateGuestCount } from "./actions"
+import {
+  deleteRsvp,
+  createRsvp,
+  batchDelete,
+  batchUpdateStatus,
+  regenerateGuests,
+  updateGuestCount,
+  updateRsvpStatus,
+} from "./actions"
+import { planStatusChange, type StatusChange, type StatusChangePlan } from "./lib/status-change"
 import type { RsvpDto, RsvpStatsDto, RsvpStatus } from "./actions"
 import { PageHeader } from "@/components/admin/page-header"
 
@@ -334,6 +343,7 @@ export function RsvpsClient({
   const [editingRsvp, setEditingRsvp] = useState<RsvpDto | null>(null)
   const [editGuestCount, setEditGuestCount] = useState("")
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [statusPlan, setStatusPlan] = useState<StatusChangePlan | null>(null)
   const [isPending, startTransition] = useTransition()
 
   // Sync when server re-renders with new data
@@ -424,6 +434,34 @@ export function RsvpsClient({
       try {
         await regenerateGuests(rsvp.id)
         toast.success(`Guests regenerated for "${rsvp.name}"`)
+      } catch (e) {
+        toast.error((e as Error).message)
+      }
+    })
+  }
+
+  function openStatusChange(picked: RsvpDto[], change: StatusChange) {
+    const plan = planStatusChange(picked, change)
+    if (plan.ids.length === 0) {
+      toast.info(change === "cancel" ? "Selected RSVPs are already cancelled." : "No cancelled RSVPs selected.")
+      return
+    }
+    setStatusPlan(plan)
+  }
+
+  function confirmStatusChange() {
+    if (!statusPlan) return
+    const { change, ids } = statusPlan
+    const status: RsvpStatus = change === "cancel" ? "cancelled" : "pending"
+    setStatusPlan(null)
+    startTransition(async () => {
+      try {
+        if (ids.length === 1) await updateRsvpStatus(ids[0], status)
+        else await batchUpdateStatus(ids, status)
+        const noun = `${ids.length} RSVP${ids.length > 1 ? "s" : ""}`
+        toast.success(change === "cancel" ? `Cancelled ${noun}` : `Restored ${noun}`)
+        // Re-read rows, stats and the status filter from the server.
+        router.refresh()
       } catch (e) {
         toast.error((e as Error).message)
       }
@@ -565,6 +603,22 @@ export function RsvpsClient({
           </span>
           <div className="flex gap-2 ml-auto">
             <Button
+              variant="outline"
+              size="sm"
+              disabled={isPending}
+              onClick={() => openStatusChange(rsvps.filter((r) => selectedIds.has(r.id)), "cancel")}
+            >
+              Cancel RSVPs
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isPending}
+              onClick={() => openStatusChange(rsvps.filter((r) => selectedIds.has(r.id)), "restore")}
+            >
+              Restore
+            </Button>
+            <Button
               variant="destructive"
               size="sm"
               disabled={isPending}
@@ -666,11 +720,20 @@ export function RsvpsClient({
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleRegenerateGuests(rsvp)}
-                            disabled={!rsvp.attending}
+                            disabled={!rsvp.attending || rsvp.status === "cancelled"}
                           >
                             Regenerate guests (resets tables &amp; names)
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
+                          {rsvp.status === "cancelled" ? (
+                            <DropdownMenuItem onClick={() => openStatusChange([rsvp], "restore")}>
+                              Restore RSVP
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem onClick={() => openStatusChange([rsvp], "cancel")}>
+                              Cancel RSVP
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem
                             variant="destructive"
                             onClick={() => handleDelete(rsvp.id, rsvp.name)}
@@ -724,6 +787,47 @@ export function RsvpsClient({
         </DialogContent>
       </Dialog>
 
+      {/* Cancel / restore confirm dialog */}
+      <Dialog open={!!statusPlan} onOpenChange={(o) => !o && setStatusPlan(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {statusPlan?.change === "cancel" ? "Cancel" : "Restore"}{" "}
+              {statusPlan && statusPlan.ids.length === 1
+                ? <>&ldquo;{statusPlan.names[0]}&rdquo;?</>
+                : `${statusPlan?.ids.length} RSVPs?`}
+            </DialogTitle>
+          </DialogHeader>
+          {statusPlan?.change === "cancel" ? (
+            <p className="text-muted-foreground text-sm">
+              {statusPlan.guests > 0
+                ? `${statusPlan.guests} guest${statusPlan.guests > 1 ? "s are" : " is"} removed from the seating chart. Their tables and real names are lost, even if you restore later.`
+                : "No guests are seated for this, so the seating chart does not change."}
+            </p>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              {statusPlan && statusPlan.guests > 0
+                ? `${statusPlan.guests} guest${statusPlan.guests > 1 ? "s are" : " is"} recreated without a table. Status goes back to Pending until everyone is seated.`
+                : "Status goes back to Pending. Declined RSVPs get no guests."}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStatusPlan(null)}>
+              Keep as is
+            </Button>
+            <Button
+              variant={statusPlan?.change === "cancel" ? "destructive" : "default"}
+              onClick={confirmStatusChange}
+              disabled={isPending}
+            >
+              {statusPlan?.change === "restore"
+                ? "Restore"
+                : statusPlan && statusPlan.ids.length > 1 ? "Cancel RSVPs" : "Cancel RSVP"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Delete confirm dialog */}
       <Dialog open={!!deletingRsvp} onOpenChange={(o) => !o && setDeletingRsvp(null)}>
         <DialogContent className="sm:max-w-sm">
@@ -767,12 +871,17 @@ export function RsvpsClient({
               autoFocus
             />
           </div>
-          {editingRsvp && parseInt(editGuestCount, 10) < editingRsvp.guestCount && (
+          {editingRsvp?.status === "cancelled" && (
+            <p className="text-muted-foreground text-sm">
+              This RSVP is cancelled: only the number changes. Guests are created when you restore it.
+            </p>
+          )}
+          {editingRsvp && editingRsvp.status !== "cancelled" && parseInt(editGuestCount, 10) < editingRsvp.guestCount && (
             <p className="text-sm text-amber-600">
               {editingRsvp.guestCount - parseInt(editGuestCount, 10)} guest(s) will be removed (last added first).
             </p>
           )}
-          {editingRsvp && parseInt(editGuestCount, 10) > editingRsvp.guestCount && (
+          {editingRsvp && editingRsvp.status !== "cancelled" && parseInt(editGuestCount, 10) > editingRsvp.guestCount && (
             <p className="text-muted-foreground text-sm">
               {parseInt(editGuestCount, 10) - editingRsvp.guestCount} guest(s) will be added as unassigned.
             </p>

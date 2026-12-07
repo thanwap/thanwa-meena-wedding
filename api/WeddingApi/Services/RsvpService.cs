@@ -148,7 +148,8 @@ public class RsvpService : IRsvpService
     {
         var total = await _db.Rsvps.CountAsync();
         var attending = await _db.Rsvps.CountAsync(r => r.Attending);
-        var totalGuests = await _db.Rsvps.Where(r => r.Attending).SumAsync(r => r.GuestCount);
+        // Cancelled parties no longer come, so they are not part of the headcount.
+        var totalGuests = await _db.Rsvps.Where(r => r.Attending && r.Status != "cancelled").SumAsync(r => r.GuestCount);
         var confirmedGuests = await _db.Rsvps.Where(r => r.Status == "confirmed").SumAsync(r => r.GuestCount);
         var pending = await _db.Rsvps.CountAsync(r => r.Status == "pending");
         var confirmed = await _db.Rsvps.CountAsync(r => r.Status == "confirmed");
@@ -200,7 +201,9 @@ public class RsvpService : IRsvpService
         rsvp.GuestCount = guestCount;
         rsvp.UpdatedAt = DateTime.UtcNow;
 
-        if (guestCount > oldCount && rsvp.Attending)
+        // A cancelled party has no guests; restoring it generates them from the new count.
+        var hasGuests = rsvp.Attending && rsvp.Status != "cancelled";
+        if (guestCount > oldCount && hasGuests)
         {
             // Add more companion guests
             var now = DateTime.UtcNow;
@@ -294,7 +297,7 @@ public class RsvpService : IRsvpService
     {
         var total = rsvps.Count;
         var attending = rsvps.Count(r => r.Attending);
-        var totalGuests = rsvps.Where(r => r.Attending).Sum(r => r.GuestCount);
+        var totalGuests = rsvps.Where(r => r.Attending && r.Status != "cancelled").Sum(r => r.GuestCount);
         var confirmedGuests = rsvps.Where(r => r.Status == "confirmed").Sum(r => r.GuestCount);
         var pending = rsvps.Count(r => r.Status == "pending");
         var confirmed = rsvps.Count(r => r.Status == "confirmed");

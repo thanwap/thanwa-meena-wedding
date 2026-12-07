@@ -180,4 +180,38 @@ public class RsvpServiceTests
         Assert.Equal(1, stats.Confirmed);
         Assert.Equal(1, stats.Cancelled);
     }
+
+    [Fact]
+    public async Task UpdateGuestCountAsync_CancelledRsvp_ChangesCountWithoutCreatingGuests()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new RsvpService(db, CreateMockSeating());
+        var rsvp = AddRsvp(db, "Meena T");
+        rsvp.Status = "cancelled";
+        await db.SaveChangesAsync();
+
+        var updated = await service.UpdateGuestCountAsync(rsvp.Id, 3);
+
+        Assert.Equal(3, updated!.GuestCount);
+        Assert.Equal("cancelled", updated.Status);
+        Assert.Empty(db.Guests.Where(g => g.RsvpId == rsvp.Id));
+    }
+
+    [Fact]
+    public async Task GetStatsAsync_TotalGuests_LeavesOutCancelledParties()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new RsvpService(db, CreateMockSeating());
+        var kept = AddRsvp(db, "Kept");
+        kept.GuestCount = 2;
+        var gone = AddRsvp(db, "Gone");
+        gone.GuestCount = 5;
+        gone.Status = "cancelled";
+        await db.SaveChangesAsync();
+
+        var stats = await service.GetStatsAsync();
+
+        Assert.Equal(2, stats.TotalGuests);
+        Assert.Equal(1, stats.Cancelled);
+    }
 }
