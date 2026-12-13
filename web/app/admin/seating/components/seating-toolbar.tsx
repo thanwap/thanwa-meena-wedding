@@ -66,6 +66,7 @@ const LAYOUT_ITEMS: ArrangeItem[] = [
 ]
 
 interface SeatingToolbarProps {
+  totalTables: number
   totalGuests: number
   assignedGuests: number
   zoom: number
@@ -86,6 +87,7 @@ interface SeatingToolbarProps {
 }
 
 export function SeatingToolbar({
+  totalTables,
   totalGuests,
   assignedGuests,
   zoom,
@@ -118,6 +120,9 @@ export function SeatingToolbar({
     <div className="flex items-center justify-between border-b px-4 py-3">
       <div className="flex items-center gap-4">
         <h2 className="text-lg font-semibold">Seating Chart</h2>
+        <Badge variant="outline">
+          {totalTables} {totalTables === 1 ? "table" : "tables"}
+        </Badge>
         <Badge variant="outline">
           {assignedGuests}/{totalGuests} assigned
         </Badge>

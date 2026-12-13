@@ -458,6 +458,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   return (
     <div className="-mx-6 -my-8 flex h-[calc(100svh-3rem)] flex-col">
       <SeatingToolbar
+        totalTables={tables.length}
         totalGuests={totalGuests}
         assignedGuests={assignedGuests}
         zoom={zoom}

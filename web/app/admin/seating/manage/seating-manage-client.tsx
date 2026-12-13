@@ -151,7 +151,17 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Seating Management</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold">Seating Management</h1>
+          <Badge variant="outline">
+            {data.tables.length} {data.tables.length === 1 ? "table" : "tables"}
+          </Badge>
+          {(tableSearch.trim() || guestSearch.trim()) && (
+            <Badge variant="secondary">
+              {filteredTables.length} shown
+            </Badge>
+          )}
+        </div>
         {isSuperAdmin && <CreateTableDialog onCreateTable={handleCreateTable} />}
       </div>
 
