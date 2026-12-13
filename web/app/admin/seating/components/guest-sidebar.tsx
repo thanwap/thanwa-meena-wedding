@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import { RiContractLeftLine, RiContractRightLine } from "@remixicon/react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DraggableGuest } from "./draggable-guest"
 import type { GuestDto } from "../types"
@@ -16,6 +18,7 @@ interface GuestSidebarProps {
 
 export function GuestSidebar({ guests, selectedGuestIds, onToggleSelect, onSelectAll, isSuperAdmin = false }: GuestSidebarProps) {
   const [search, setSearch] = useState("")
+  const [collapsed, setCollapsed] = useState(false)
 
   const filtered = guests.filter((g) => matchesGuestSearch(g, search))
 
@@ -24,16 +27,55 @@ export function GuestSidebar({ guests, selectedGuestIds, onToggleSelect, onSelec
   const allFilteredSelected = filtered.length > 0 && filtered.every((g) => selectedGuestIds.has(g.id))
   const someFilteredSelected = !allFilteredSelected && filtered.some((g) => selectedGuestIds.has(g.id))
 
+  if (collapsed) {
+    return (
+      <div className="flex h-full w-10 flex-shrink-0 flex-col items-center gap-2 border-r bg-gray-50 py-2">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => setCollapsed(false)}
+          aria-label="Expand unassigned guests"
+          title="Expand unassigned guests"
+        >
+          <RiContractRightLine />
+        </Button>
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          className="text-xs font-semibold text-gray-600 hover:text-gray-900 [writing-mode:vertical-rl]"
+        >
+          Unassigned ({guests.length})
+        </button>
+        {isSuperAdmin && selectedCount > 0 && (
+          <span className="rounded-full bg-blue-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            {selectedCount}
+          </span>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full w-72 flex-shrink-0 flex-col border-r bg-gray-50">
       <div className="border-b p-3">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Unassigned ({guests.length})</h3>
-          {isSuperAdmin && selectedCount > 0 && (
-            <span className="rounded-full bg-blue-500 px-2 py-0.5 text-[11px] font-medium text-white">
-              {selectedCount} selected
-            </span>
-          )}
+          <div className="flex items-center gap-1">
+            {isSuperAdmin && selectedCount > 0 && (
+              <span className="rounded-full bg-blue-500 px-2 py-0.5 text-[11px] font-medium text-white">
+                {selectedCount} selected
+              </span>
+            )}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => setCollapsed(true)}
+              aria-label="Collapse unassigned guests"
+              title="Collapse"
+            >
+              <RiContractLeftLine />
+            </Button>
+          </div>
         </div>
         <Input
           placeholder="Search guests..."
