@@ -10,5 +10,15 @@ public class GiftNotice
     /// <summary>Object path in the private "slips" bucket; null when no slip was sent or it was deleted.</summary>
     public string? SlipPath { get; set; }
     public bool Verified { get; set; }
+    /// <summary><see cref="GiftTypes.Transfer"/> or <see cref="GiftTypes.Cash"/>.</summary>
+    public string Type { get; set; } = GiftTypes.Transfer;
     public DateTime CreatedAt { get; set; }
+}
+
+public static class GiftTypes
+{
+    public const string Transfer = "transfer";
+    public const string Cash = "cash";
+
+    public static bool IsValid(string? type) => type is Transfer or Cash;
 }

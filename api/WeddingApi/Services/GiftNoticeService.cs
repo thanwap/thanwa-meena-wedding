@@ -61,16 +61,11 @@ public class GiftNoticeService : IGiftNoticeService
 
     public async Task<GiftNoticeDto> CreateAsync(GiftNoticeCreateRequest request, CancellationToken ct = default)
     {
-        var giver = GuestText.Clean(request.Giver);
-        if (!GuestText.HasVisibleText(giver))
-            throw new ArgumentException("Giver is required");
-        if (giver.Length > GiverMaxLength)
-            throw new ArgumentException($"Giver must be {GiverMaxLength} characters or fewer");
+        var giver = ValidateGiver(request.Giver);
 
         if (request.TransferredAt is not { } transferredAt)
             throw new ArgumentException("Transfer time is required");
-        if (transferredAt > _time.GetUtcNow() + ClockSkew)
-            throw new ArgumentException("Transfer time is in the future");
+        ValidateNotFuture(transferredAt);
 
         ValidateAmount(request.Amount);
 
@@ -81,7 +76,39 @@ public class GiftNoticeService : IGiftNoticeService
             TransferredAt = transferredAt.UtcDateTime,
             Amount = request.Amount,
             SlipPath = request.SlipId is { } slipId ? SlipPath(slipId) : null,
+            // Guests only ever send transfers; cash is entered by the couple
+            Type = GiftTypes.Transfer,
             CreatedAt = _time.GetUtcNow().UtcDateTime,
+        };
+        _db.GiftNotices.Add(notice);
+        await _db.SaveChangesAsync(ct);
+        return ToDto(notice, slipUrl: null);
+    }
+
+    public async Task<GiftNoticeDto> CreateManualAsync(GiftNoticeManualCreateRequest request, CancellationToken ct = default)
+    {
+        var giver = ValidateGiver(request.Giver);
+
+        if (request.Amount is null)
+            throw new ArgumentException("Amount is required");
+        ValidateAmount(request.Amount);
+
+        if (!GiftTypes.IsValid(request.Type))
+            throw new ArgumentException("Type must be transfer or cash");
+
+        var now = _time.GetUtcNow();
+        var transferredAt = request.TransferredAt ?? now;
+        ValidateNotFuture(transferredAt);
+
+        var notice = new GiftNotice
+        {
+            Id = Guid.NewGuid(),
+            Giver = giver,
+            TransferredAt = transferredAt.UtcDateTime,
+            Amount = request.Amount,
+            Type = request.Type!,
+            Verified = request.Verified ?? true,
+            CreatedAt = now.UtcDateTime,
         };
         _db.GiftNotices.Add(notice);
         await _db.SaveChangesAsync(ct);
@@ -110,10 +137,14 @@ public class GiftNoticeService : IGiftNoticeService
             : await _storage.SignedUrlsAsync(slipPaths, SignedUrlLifetime, ct);
 
         var verified = _db.GiftNotices.Where(n => n.Verified);
+        var transferTotal = await verified.Where(n => n.Type == GiftTypes.Transfer).SumAsync(n => n.Amount ?? 0, ct);
+        var cashTotal = await verified.Where(n => n.Type == GiftTypes.Cash).SumAsync(n => n.Amount ?? 0, ct);
         var summary = new GiftNoticeSummaryDto(
             await verified.CountAsync(ct),
-            await verified.SumAsync(n => n.Amount ?? 0, ct),
-            await _db.GiftNotices.CountAsync(n => n.SlipPath != null, ct));
+            transferTotal + cashTotal,
+            await _db.GiftNotices.CountAsync(n => n.SlipPath != null, ct),
+            transferTotal,
+            cashTotal);
 
         return new GiftNoticePageDto
         {
@@ -130,12 +161,15 @@ public class GiftNoticeService : IGiftNoticeService
     public async Task<GiftNoticeDto?> UpdateAsync(Guid id, GiftNoticeUpdateRequest request, CancellationToken ct = default)
     {
         ValidateAmount(request.Amount);
+        if (request.Type is not null && !GiftTypes.IsValid(request.Type))
+            throw new ArgumentException("Type must be transfer or cash");
 
         var notice = await _db.GiftNotices.FindAsync([id], ct);
         if (notice is null) return null;
 
         notice.Amount = request.Amount;
         notice.Verified = request.Verified;
+        if (request.Type is not null) notice.Type = request.Type;
         await _db.SaveChangesAsync(ct);
         return ToDto(notice, slipUrl: null);
     }
@@ -172,11 +206,12 @@ public class GiftNoticeService : IGiftNoticeService
             .ToListAsync(ct);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Giver,TransferredAt,Amount,Verified,HasSlip,SubmittedAt");
+        sb.AppendLine("Giver,Type,TransferredAt,Amount,Verified,HasSlip,SubmittedAt");
         foreach (var n in notices)
         {
             sb.AppendLine(string.Join(",",
                 CsvEscape(n.Giver),
+                n.Type,
                 BangkokTime(n.TransferredAt),
                 n.Amount?.ToString("0.##", CultureInfo.InvariantCulture) ?? "",
                 n.Verified ? "yes" : "no",
@@ -187,6 +222,22 @@ public class GiftNoticeService : IGiftNoticeService
     }
 
     public static string SlipPath(Guid slipId) => $"{slipId}.jpg";
+
+    private static string ValidateGiver(string? raw)
+    {
+        var giver = GuestText.Clean(raw);
+        if (!GuestText.HasVisibleText(giver))
+            throw new ArgumentException("Giver is required");
+        if (giver.Length > GiverMaxLength)
+            throw new ArgumentException($"Giver must be {GiverMaxLength} characters or fewer");
+        return giver;
+    }
+
+    private void ValidateNotFuture(DateTimeOffset at)
+    {
+        if (at > _time.GetUtcNow() + ClockSkew)
+            throw new ArgumentException("Transfer time is in the future");
+    }
 
     private static void ValidateAmount(decimal? amount)
     {
@@ -219,5 +270,6 @@ public class GiftNoticeService : IGiftNoticeService
         n.SlipPath is not null,
         slipUrl,
         n.Verified,
-        DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc));
+        DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc),
+        n.Type);
 }

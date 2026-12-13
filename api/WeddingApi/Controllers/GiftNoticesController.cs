@@ -69,6 +69,19 @@ public class GiftNoticesController : ControllerBase
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
         Ok(await _service.ListAsync(page, pageSize, ct));
 
+    [HttpPost("manual")]
+    public async Task<IActionResult> CreateManual([FromBody] GiftNoticeManualCreateRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return StatusCode(201, await _service.CreateManualAsync(request, ct));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] GiftNoticeUpdateRequest request, CancellationToken ct)
     {

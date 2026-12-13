@@ -255,6 +255,13 @@ public class AppDbContext : DbContext
 
             entity.Property(e => e.Verified).HasColumnName("verified").IsRequired();
 
+            // Default keeps old rows and older API builds (which never send it) on "transfer"
+            entity.Property(e => e.Type)
+                .HasColumnName("type")
+                .HasMaxLength(16)
+                .IsRequired()
+                .HasDefaultValue(GiftTypes.Transfer);
+
             entity.Property(e => e.CreatedAt)
                 .HasColumnName("created_at")
                 .IsRequired()

@@ -2,6 +2,8 @@
 
 import { adminFetch } from "@/lib/admin-fetch"
 
+export type GiftType = "transfer" | "cash"
+
 export interface GiftNoticeDto {
   id: string
   giver: string
@@ -12,6 +14,7 @@ export interface GiftNoticeDto {
   slipUrl: string | null
   verified: boolean
   createdAt: string
+  type: GiftType
 }
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string }
@@ -26,6 +29,8 @@ export interface GiftNoticeSummary {
   verifiedCount: number
   verifiedTotal: number
   slipCount: number
+  verifiedTransferTotal: number
+  verifiedCashTotal: number
 }
 
 export interface GiftNoticePage {
@@ -45,13 +50,29 @@ export async function getGiftNotices(page: number, pageSize: number): Promise<Gi
 
 export async function updateGiftNotice(
   id: string,
-  fields: { amount: number | null; verified: boolean },
+  fields: { amount: number | null; verified: boolean; type?: GiftType },
 ): Promise<Result<GiftNoticeDto>> {
   const res = await adminFetch(`/api/gift-notices/${id}`, {
     method: "PATCH",
     body: JSON.stringify(fields),
   })
   if (!res.ok) return { success: false, error: await errorFrom(res, "Update failed") }
+  return { success: true, data: await res.json() }
+}
+
+/** A gift the admin enters by hand: cash, or a transfer nobody sent a notice for. */
+export async function createManualGift(fields: {
+  giver: string
+  amount: number
+  type: GiftType
+  transferredAt: string
+  verified: boolean
+}): Promise<Result<GiftNoticeDto>> {
+  const res = await adminFetch("/api/gift-notices/manual", {
+    method: "POST",
+    body: JSON.stringify(fields),
+  })
+  if (!res.ok) return { success: false, error: await errorFrom(res, "Add failed") }
   return { success: true, data: await res.json() }
 }
 

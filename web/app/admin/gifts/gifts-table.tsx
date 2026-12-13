@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { RiDeleteBinLine, RiDownload2Line, RiImageLine } from "@remixicon/react"
+import { RiAddLine, RiDeleteBinLine, RiDownload2Line, RiImageLine } from "@remixicon/react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -16,6 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -26,14 +28,21 @@ import {
 } from "@/components/ui/table"
 import { PageHeader } from "@/components/admin/page-header"
 import { Pagination } from "@/components/pagination"
-import { parseAmount } from "@/lib/gift-notice"
+import { fromBangkokInput, GIVER_MAX, parseAmount, toBangkokInput } from "@/lib/gift-notice"
 import {
+  createManualGift,
   deleteAllSlips,
   deleteGiftNotice,
   updateGiftNotice,
   type GiftNoticeDto,
   type GiftNoticePage,
+  type GiftType,
 } from "./actions"
+
+const GIFT_TYPES: { value: GiftType; label: string }[] = [
+  { value: "transfer", label: "เงินโอน" },
+  { value: "cash", label: "เงินสด" },
+]
 
 /** Signed slip URLs live 5 minutes; refetch a little before that. */
 const SLIP_URL_TTL_MS = 4 * 60 * 1000
@@ -55,6 +64,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
   const [viewing, setViewing] = useState<GiftNoticeDto | null>(null)
   const [deleting, setDeleting] = useState<GiftNoticeDto | null>(null)
   const [wipeOpen, setWipeOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const loadedAt = useRef(0)
 
@@ -75,7 +85,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
     setNotices((list) => list.map((n) => (n.id === updated.id ? { ...updated, slipUrl: n.slipUrl } : n)))
   }
 
-  async function save(notice: GiftNoticeDto, fields: { amount: number | null; verified: boolean }) {
+  async function save(notice: GiftNoticeDto, fields: { amount: number | null; verified: boolean; type?: GiftType }) {
     const result = await updateGiftNotice(notice.id, fields)
     if (!result.success) {
       toast.error(result.error)
@@ -118,7 +128,11 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Gifts" subtitle="Transfer notices from guests — match each one to your bank app, then tick Verified.">
+      <PageHeader title="Gifts" subtitle="Transfer notices from guests — match each one to your bank app, then tick Verified. Add cash gifts yourself.">
+        <Button onClick={() => setAddOpen(true)}>
+          <RiAddLine />
+          Add gift
+        </Button>
         <a href="/api/admin/gift-notices/export.csv" download className={buttonVariants({ variant: "outline" })}>
           <RiDownload2Line />
           Export CSV
@@ -132,7 +146,12 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Stat label="Notices" value={String(data.totalCount)} />
         <Stat label="Verified" value={`${summary.verifiedCount} / ${data.totalCount}`} />
-        <Stat label="Verified total (฿)" value={baht.format(summary.verifiedTotal)} className="tabular-nums" />
+        <Stat
+          label="Verified total (฿)"
+          value={baht.format(summary.verifiedTotal)}
+          className="tabular-nums"
+          note={`เงินโอน ${baht.format(summary.verifiedTransferTotal)} · เงินสด ${baht.format(summary.verifiedCashTotal)}`}
+        />
       </div>
 
       <Card>
@@ -141,6 +160,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Giver</TableHead>
+                <TableHead className="w-32">Type</TableHead>
                 <TableHead>Transferred (Bangkok)</TableHead>
                 <TableHead className="w-36">Amount (฿)</TableHead>
                 <TableHead>Slip</TableHead>
@@ -151,14 +171,30 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
             <TableBody>
               {notices.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground py-12 text-center">
-                    No transfer notices yet. Guests send them from the gift section under the PromptPay QR.
+                  <TableCell colSpan={7} className="text-muted-foreground py-12 text-center">
+                    No gifts yet. Guests send transfer notices from the gift section under the PromptPay QR, or use Add gift.
                   </TableCell>
                 </TableRow>
               ) : (
                 notices.map((n) => (
                   <TableRow key={n.id} data-state={n.verified ? "selected" : undefined}>
                     <TableCell className="max-w-64 font-medium break-words whitespace-normal">{n.giver}</TableCell>
+                    <TableCell>
+                      <Select
+                        items={GIFT_TYPES}
+                        value={n.type}
+                        onValueChange={(v) => v && v !== n.type && save(n, { amount: n.amount, verified: n.verified, type: v as GiftType })}
+                      >
+                        <SelectTrigger size="sm" className="w-28" aria-label={`Type: ${n.giver}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {GIFT_TYPES.map((t) => (
+                            <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
                     <TableCell className="tabular-nums whitespace-nowrap">
                       {bangkokTime.format(new Date(n.transferredAt))}
                     </TableCell>
@@ -240,6 +276,15 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
         </DialogContent>
       </Dialog>
 
+      <AddGiftDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onAdded={(giver) => {
+          router.refresh()
+          toast.success(`Added gift from "${giver}".`)
+        }}
+      />
+
       <Dialog open={wipeOpen} onOpenChange={setWipeOpen}>
         <DialogContent>
           <DialogHeader>
@@ -259,7 +304,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
   )
 }
 
-function Stat({ label, value, className }: { label: string; value: string; className?: string }) {
+function Stat({ label, value, className, note }: { label: string; value: string; className?: string; note?: string }) {
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -267,8 +312,106 @@ function Stat({ label, value, className }: { label: string; value: string; class
       </CardHeader>
       <CardContent>
         <p className={`text-3xl font-bold ${className ?? ""}`}>{value}</p>
+        {note && <p className="text-muted-foreground mt-1 text-xs tabular-nums">{note}</p>}
       </CardContent>
     </Card>
+  )
+}
+
+/** Hand-entered gift: defaults to a verified transfer, now. */
+function AddGiftDialog({
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAdded: (giver: string) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {/* Mounted only while open, so every opening starts from the defaults */}
+        {open && (
+          <AddGiftForm
+            onCancel={() => onOpenChange(false)}
+            onAdded={(giver) => {
+              onOpenChange(false)
+              onAdded(giver)
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AddGiftForm({ onCancel, onAdded }: { onCancel: () => void; onAdded: (giver: string) => void }) {
+  const [giver, setGiver] = useState("")
+  const [type, setType] = useState<GiftType>("transfer")
+  const [amount, setAmount] = useState("")
+  const [at, setAt] = useState(() => toBangkokInput(new Date()))
+  const [verified, setVerified] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const name = giver.trim()
+    if (!name) return toast.error("Giver is required.")
+    const value = parseAmount(amount)
+    if (value === null || Number.isNaN(value)) return toast.error("Amount must be a number above 0 with at most 2 decimals.")
+    const when = fromBangkokInput(at)
+    if (!when) return toast.error("Pick a date and time.")
+
+    setBusy(true)
+    const result = await createManualGift({ giver: name, amount: value, type, transferredAt: when.toISOString(), verified })
+    setBusy(false)
+    if (!result.success) return toast.error(result.error)
+    onAdded(name)
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <DialogHeader>
+        <DialogTitle>Add gift</DialogTitle>
+        <DialogDescription>For cash, or a transfer that came without a notice.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-1.5">
+        <Label htmlFor="ag-giver">Giver</Label>
+        <Input id="ag-giver" value={giver} onChange={(e) => setGiver(e.target.value)} maxLength={GIVER_MAX} autoFocus />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="ag-type">Type</Label>
+          <Select items={GIFT_TYPES} value={type} onValueChange={(v) => v && setType(v as GiftType)}>
+            <SelectTrigger id="ag-type" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {GIFT_TYPES.map((t) => (
+                <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ag-amount">Amount (฿)</Label>
+          <Input id="ag-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="tabular-nums" />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="ag-at">Received (Bangkok)</Label>
+        <Input id="ag-at" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+      </div>
+      <div className="flex items-center gap-2">
+        <Checkbox id="ag-verified" checked={verified} onCheckedChange={(c) => setVerified(c === true)} />
+        <Label htmlFor="ag-verified">Verified</Label>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <Button type="submit" disabled={busy}>Add</Button>
+      </DialogFooter>
+    </form>
   )
 }
 

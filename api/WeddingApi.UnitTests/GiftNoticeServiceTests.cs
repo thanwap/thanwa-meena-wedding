@@ -36,6 +36,77 @@ public class GiftNoticeServiceTests
     // ── Create ──────────────────────────────────────────────────────────────
 
     [Fact]
+    public async Task Create_FromGuest_IsAlwaysTransfer()
+    {
+        var dto = await CreateService().CreateAsync(Valid());
+
+        Assert.Equal(GiftTypes.Transfer, dto.Type);
+        Assert.Equal(GiftTypes.Transfer, (await _db.GiftNotices.SingleAsync()).Type);
+    }
+
+    // ── Manual (admin) create ───────────────────────────────────────────────
+
+    private static GiftNoticeManualCreateRequest Manual(
+        string? giver = "ป้าแดง", decimal? amount = 2000m, string? type = GiftTypes.Cash,
+        DateTimeOffset? at = null, bool? verified = null) =>
+        new(giver, amount, type, at, verified);
+
+    [Fact]
+    public async Task CreateManual_DefaultsToNow_AndVerified_NoSlip()
+    {
+        var dto = await CreateService().CreateManualAsync(Manual());
+
+        var row = await _db.GiftNotices.SingleAsync();
+        Assert.Equal(Now.UtcDateTime, row.TransferredAt);
+        Assert.Equal(GiftTypes.Cash, row.Type);
+        Assert.Equal(2000m, row.Amount);
+        Assert.True(row.Verified);
+        Assert.Null(row.SlipPath);
+        Assert.Equal(GiftTypes.Cash, dto.Type);
+    }
+
+    [Fact]
+    public async Task CreateManual_KeepsGivenTime_AndVerifiedFalse()
+    {
+        var at = Now.AddDays(-1);
+
+        await CreateService().CreateManualAsync(Manual(type: GiftTypes.Transfer, at: at, verified: false));
+
+        var row = await _db.GiftNotices.SingleAsync();
+        Assert.Equal(at.UtcDateTime, row.TransferredAt);
+        Assert.Equal(GiftTypes.Transfer, row.Type);
+        Assert.False(row.Verified);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("cheque")]
+    [InlineData("Cash")]
+    public async Task CreateManual_BadType_Throws(string? type)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateService().CreateManualAsync(Manual(type: type)));
+    }
+
+    [Fact]
+    public async Task CreateManual_WithoutAmount_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateService().CreateManualAsync(Manual(amount: null)));
+    }
+
+    [Fact]
+    public async Task CreateManual_WithoutGiver_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateService().CreateManualAsync(Manual(giver: "  ")));
+    }
+
+    [Fact]
+    public async Task CreateManual_FutureTime_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateService().CreateManualAsync(Manual(at: Now.AddHours(1))));
+    }
+
+    [Fact]
     public async Task Create_StoresUtcTime_AndSlipPath()
     {
         var slipId = Guid.NewGuid();
@@ -205,7 +276,55 @@ public class GiftNoticeServiceTests
 
         var page = await CreateService().ListAsync(3, 1);
 
-        Assert.Equal(new GiftNoticeSummaryDto(2, 1500.5m, 2), page.Summary);
+        Assert.Equal(new GiftNoticeSummaryDto(2, 1500.5m, 2, 1500.5m, 0), page.Summary);
+    }
+
+    [Fact]
+    public async Task List_SummarySplitsVerifiedTotalByType()
+    {
+        var a = Seed("a", Now.UtcDateTime);
+        var b = Seed("b", Now.UtcDateTime);
+        var c = Seed("c", Now.UtcDateTime);
+        a.Verified = true; a.Amount = 1000m;
+        b.Verified = true; b.Amount = 300m; b.Type = GiftTypes.Cash;
+        c.Amount = 9999m; c.Type = GiftTypes.Cash; // not verified — left out
+        _db.SaveChanges();
+
+        var page = await CreateService().ListAsync(1, 20);
+
+        Assert.Equal(new GiftNoticeSummaryDto(2, 1300m, 0, 1000m, 300m), page.Summary);
+        Assert.Equal(GiftTypes.Cash, page.Items.Single(n => n.Giver == "b").Type);
+    }
+
+    [Fact]
+    public async Task Update_ChangesType_WhenGiven()
+    {
+        var notice = Seed("ต้อม", Now.UtcDateTime);
+
+        var dto = await CreateService().UpdateAsync(notice.Id, new GiftNoticeUpdateRequest(null, false, GiftTypes.Cash));
+
+        Assert.Equal(GiftTypes.Cash, dto!.Type);
+    }
+
+    [Fact]
+    public async Task Update_WithoutType_KeepsIt()
+    {
+        var notice = Seed("ต้อม", Now.UtcDateTime);
+        notice.Type = GiftTypes.Cash;
+        _db.SaveChanges();
+
+        var dto = await CreateService().UpdateAsync(notice.Id, new GiftNoticeUpdateRequest(100m, true));
+
+        Assert.Equal(GiftTypes.Cash, dto!.Type);
+    }
+
+    [Fact]
+    public async Task Update_UnknownType_Throws()
+    {
+        var notice = Seed("ต้อม", Now.UtcDateTime);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            CreateService().UpdateAsync(notice.Id, new GiftNoticeUpdateRequest(null, false, "cheque")));
     }
 
     [Fact]
@@ -255,7 +374,8 @@ public class GiftNoticeServiceTests
         var csv = await CreateService().ExportCsvAsync();
 
         var row = csv.Split('\n')[1];
-        Assert.StartsWith("\"'=HYPERLINK(\"\"x\"\")\",2026-12-26 14:32,", row);
+        Assert.StartsWith("Giver,Type,TransferredAt,", csv);
+        Assert.StartsWith("\"'=HYPERLINK(\"\"x\"\")\",transfer,2026-12-26 14:32,", row);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

@@ -103,6 +103,45 @@ public class GiftNoticesApiTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task GuestNotice_ReadsBackAsTransfer()
+    {
+        var giver = $"ปอ {Guid.NewGuid():N}";
+        await PostNoticeAsync(giver, DateTimeOffset.UtcNow);
+
+        Assert.Equal("transfer", (await FindAsync(giver)).Type);
+    }
+
+    [Fact]
+    public async Task AdminAddsCash_ThenSwitchesToTransfer()
+    {
+        var giver = $"ป้าแดง {Guid.NewGuid():N}";
+
+        var res = await _client.PostAsJsonAsync("/api/gift-notices/manual",
+            new GiftNoticeManualCreateRequest(giver, 2000m, "cash", null, null));
+
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        var created = await FindAsync(giver);
+        Assert.Equal("cash", created.Type);
+        Assert.Equal(2000m, created.Amount);
+        Assert.True(created.Verified);
+        Assert.False(created.HasSlip);
+
+        var patch = await _client.PatchAsJsonAsync($"/api/gift-notices/{created.Id}",
+            new GiftNoticeUpdateRequest(2000m, true, "transfer"));
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+        Assert.Equal("transfer", (await FindAsync(giver)).Type);
+    }
+
+    [Fact]
+    public async Task AdminAdd_BadType_Returns400()
+    {
+        var res = await _client.PostAsJsonAsync("/api/gift-notices/manual",
+            new GiftNoticeManualCreateRequest($"x {Guid.NewGuid():N}", 100m, "cheque", null, null));
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteAllSlips_EmptiesBucket_KeepsNotices()
     {
         var giver = $"บอส {Guid.NewGuid():N}";

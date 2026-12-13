@@ -11,6 +11,10 @@ public interface IGiftNoticeService
     /// <exception cref="ArgumentException">Invalid input — the message is safe to show.</exception>
     Task<GiftNoticeDto> CreateAsync(GiftNoticeCreateRequest request, CancellationToken ct = default);
 
+    /// <summary>Admin entry: amount and type required, no slip.</summary>
+    /// <exception cref="ArgumentException">Invalid input — the message is safe to show.</exception>
+    Task<GiftNoticeDto> CreateManualAsync(GiftNoticeManualCreateRequest request, CancellationToken ct = default);
+
     Task<GiftNoticePageDto> ListAsync(int page, int pageSize, CancellationToken ct = default);
     Task<GiftNoticeDto?> UpdateAsync(Guid id, GiftNoticeUpdateRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);

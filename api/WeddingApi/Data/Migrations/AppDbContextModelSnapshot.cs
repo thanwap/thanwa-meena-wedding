@@ -80,6 +80,14 @@ namespace WeddingApi.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("transferred_at");
 
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("transfer")
+                        .HasColumnName("type");
+
                     b.Property<bool>("Verified")
                         .HasColumnType("boolean")
                         .HasColumnName("verified");
