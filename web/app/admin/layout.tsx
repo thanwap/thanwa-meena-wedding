@@ -1,6 +1,4 @@
-import { headers } from "next/headers"
 import { auth, signOut } from "@/auth"
-import { requestId, timed } from "@/lib/timing"
 
 import { AdminShell } from "./admin-shell"
 
@@ -9,7 +7,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const session = await timed(requestId(await headers()), "layout auth", () => auth())
+  const session = await auth()
 
   // Unauthenticated routes (e.g. /admin/login) render without the admin chrome
   if (!session) {

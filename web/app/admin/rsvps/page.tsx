@@ -1,7 +1,4 @@
 import { Suspense } from "react"
-import { headers } from "next/headers"
-import { after } from "next/server"
-import { probeApi, requestId, timed } from "@/lib/timing"
 import { auth } from "@/auth"
 import { getStats, getRsvps } from "./actions"
 import { RsvpsClient } from "./rsvps-table"
@@ -19,15 +16,11 @@ export default async function RsvpsPage({
   const search = params.search ?? ""
   const status = params.status ?? "all"
 
-  const rid = requestId(await headers())
-  const [stats, rsvpResult, session] = await timed(rid, "page data (all)", () =>
-    Promise.all([
-      timed(rid, "page getStats", () => getStats()),
-      timed(rid, "page getRsvps", () => getRsvps(page, pageSize, search, status)),
-      timed(rid, "page auth", () => auth()),
-    ]),
-  )
-  after(() => probeApi(rid))
+  const [stats, rsvpResult, session] = await Promise.all([
+    getStats(),
+    getRsvps(page, pageSize, search, status),
+    auth(),
+  ])
 
   return (
     <Suspense>

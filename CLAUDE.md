@@ -135,7 +135,7 @@ API_GATEWAY_SECRET=                 # optional locally; must match the API's Gat
 ```
 AUTH_SECRET
 AUTH_URL=https://frommeenatothanwaforever.com
-DOTNET_API_URL=https://<railway-host>.up.railway.app
+DOTNET_API_URL=https://api.frommeenatothanwaforever.com   # Cloudflare-proxied — see Gotchas
 API_GATEWAY_SECRET                  # same value as Railway Gateway__Secret
 ```
 
@@ -262,6 +262,11 @@ via the `postgres:17` Docker image into gitignored `backups/`.
   `[GuestRateLimit("…")]` with limits in `api/WeddingApi/Security/GuestRateLimits.cs`.
 - **Rolling out a new gateway secret:** set it on Vercel and deploy web first, then
   Railway + deploy API — otherwise the site gets 403s in between.
+- **Vercel must reach the API through `api.frommeenatothanwaforever.com`** (Cloudflare
+  proxied, orange cloud → Railway custom domain), not the `*.up.railway.app` URL. From
+  Vercel sin1 the direct Railway edge has a ~250 ms round-trip, so every API call cost
+  ~600 ms; through Cloudflare SIN it is ~35 ms. That hostname has a Cloudflare Cache Rule
+  set to **Bypass cache** — keep it, or Cloudflare would cache the `*.csv` guest exports.
 - **Seed output** is buried in EF debug logs — run with `2>/dev/null` or
   scroll to the banner printed after `SaveChanges`.
 
