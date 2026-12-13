@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { headers } from "next/headers"
-import { requestId, timed } from "@/lib/timing"
+import { after } from "next/server"
+import { probeApi, requestId, timed } from "@/lib/timing"
 import { auth } from "@/auth"
 import { getStats, getRsvps } from "./actions"
 import { RsvpsClient } from "./rsvps-table"
@@ -26,6 +27,7 @@ export default async function RsvpsPage({
       timed(rid, "page auth", () => auth()),
     ]),
   )
+  after(() => probeApi(rid))
 
   return (
     <Suspense>
