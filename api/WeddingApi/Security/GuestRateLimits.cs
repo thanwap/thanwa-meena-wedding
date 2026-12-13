@@ -30,7 +30,9 @@ public static class GuestRateLimits
         ["gift-slip-upload"] = new(10, 100, TimeSpan.FromMinutes(10)),
         ["gift-notice-post"] = new(15, 60, TimeSpan.FromMinutes(1)),
         ["photos-delete"] = new(30, 300, TimeSpan.FromMinutes(1)),
-        ["table-search"] = new(20, 600, TimeSpan.FromMinutes(1)),
+        // On the day, guests at the venue look up their table at once from one Wi-Fi or
+        // carrier IP, and every pause while typing is a search; it is a cheap read
+        ["table-search"] = new(120, 1200, TimeSpan.FromMinutes(1)),
         ["photos-get"] = new(120, 1200, TimeSpan.FromMinutes(1)),
         // Read through Next's cache, so it arrives without a guest IP
         ["guestbook-get"] = new(60, 60, TimeSpan.FromMinutes(1)),

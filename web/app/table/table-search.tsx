@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useTransition } from "react"
+import { useState, useEffect, useRef, useTransition } from "react"
 import { searchTable } from "./actions"
 
 interface TableSearchResult {
@@ -19,23 +19,35 @@ export function TableSearch() {
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   const [hasSearched, setHasSearched] = useState(false)
+  // Results already fetched this visit, by trimmed query: typing back to an earlier
+  // query doesn't spend another request against the rate limit
+  const cache = useRef(new Map<string, GuestSearchResult[]>())
 
   useEffect(() => {
-    if (query.trim().length < 2) return
+    const q = query.trim()
+    if (q.length < 2) return
     const timer = setTimeout(() => {
+      const cached = cache.current.get(q)
+      if (cached) {
+        setResults(cached)
+        setError(null)
+        setHasSearched(true)
+        return
+      }
       startTransition(async () => {
         setError(null)
-        const res = await searchTable(query)
+        const res = await searchTable(q)
         setHasSearched(true)
         if ("error" in res) {
           setError(res.error)
           setResults(null)
         } else {
+          cache.current.set(q, res.results)
           setResults(res.results)
           setError(null)
         }
       })
-    }, 400)
+    }, 600)
     return () => clearTimeout(timer)
   }, [query])
 

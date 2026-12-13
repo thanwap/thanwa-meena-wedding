@@ -28,7 +28,7 @@ export async function searchTable(
     )
 
     if (res.status === 429) {
-      return { error: "คำขอมากเกินไป กรุณารอสักครู่แล้วลองใหม่" }
+      return { error: "มีคนค้นหาพร้อมกันเยอะ กรุณารอสักครู่แล้วลองใหม่" }
     }
 
     if (!res.ok) {
