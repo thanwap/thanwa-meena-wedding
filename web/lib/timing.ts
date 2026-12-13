@@ -80,6 +80,20 @@ export async function probeApi(rid: string): Promise<void> {
       log(`fetch #${n}`, Date.now() - t, `status=${res.status}`)
       await res.arrayBuffer()
     }
+
+    // The same API behind Cloudflare's proxy (candidate replacement for DOTNET_API_URL)
+    const cfApi = "https://api.frommeenatothanwaforever.com"
+    const secret = process.env.API_GATEWAY_SECRET ?? ""
+    await handshake("cf-api", new URL(cfApi).hostname, new URL(cfApi).hostname)
+    for (const n of [1, 2, 3]) {
+      t = Date.now()
+      const res = await fetch(`${cfApi}/health?probe=${n}`, {
+        cache: "no-store",
+        headers: { "X-Gateway-Secret": secret },
+      })
+      log(`cf-api fetch #${n}`, Date.now() - t, `status=${res.status} cf-ray=${res.headers.get("cf-ray")}`)
+      await res.arrayBuffer()
+    }
   } catch (e) {
     console.log(`[probe] ${rid} failed`, e)
   }
