@@ -3,6 +3,8 @@
 import {
   RiAddLine,
   RiAlignItemBottomLine,
+  RiCloseLine,
+  RiSearchLine,
   RiAlignItemHorizontalCenterLine,
   RiAlignItemLeftLine,
   RiAlignItemRightLine,
@@ -17,6 +19,7 @@ import {
 import type { ComponentType } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,6 +80,9 @@ interface SeatingToolbarProps {
   isSuperAdmin?: boolean
   selectedTableCount?: number
   onArrange?: (command: ArrangeCommand) => void
+  tableSearch?: string
+  onTableSearchChange?: (value: string) => void
+  matchedTableCount?: number
 }
 
 export function SeatingToolbar({
@@ -90,6 +96,9 @@ export function SeatingToolbar({
   isSuperAdmin = false,
   selectedTableCount = 0,
   onArrange,
+  tableSearch = "",
+  onTableSearchChange,
+  matchedTableCount = 0,
 }: SeatingToolbarProps) {
   const renderItem = (item: ArrangeItem) => {
     const Icon = item.icon
@@ -112,6 +121,41 @@ export function SeatingToolbar({
         <Badge variant="outline">
           {assignedGuests}/{totalGuests} assigned
         </Badge>
+        {onTableSearchChange && (
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <RiSearchLine className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
+              <Input
+                type="search"
+                value={tableSearch}
+                onChange={(e) => onTableSearchChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") onTableSearchChange("")
+                }}
+                placeholder="Search tables…"
+                aria-label="Search tables by name"
+                className="w-52 pr-7 pl-7 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {tableSearch && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => onTableSearchChange("")}
+                  className="absolute top-1/2 right-1 size-5 -translate-y-1/2"
+                  aria-label="Clear table search"
+                  title="Clear search"
+                >
+                  <RiCloseLine />
+                </Button>
+              )}
+            </div>
+            {tableSearch.trim() && (
+              <Badge variant={matchedTableCount > 0 ? "secondary" : "destructive"}>
+                {matchedTableCount} found
+              </Badge>
+            )}
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-4">
         {isSuperAdmin && onArrange && selectedTableCount >= 2 && (

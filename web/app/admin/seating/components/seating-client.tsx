@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition, useRef } from "react"
+import { useEffect, useMemo, useState, useTransition, useRef } from "react"
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
@@ -16,6 +16,7 @@ import {
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
 import { guestDisplayName, guestSubtitle, guestTableName, sortByParty } from "../lib/guest-name"
 import { GuestLabelDialog } from "./guest-label-dialog"
+import { tableMatchesSearch } from "../lib/table-search"
 import { setGuestLabel } from "../../guests/actions"
 import {
   alignTables,
@@ -49,6 +50,15 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   const [labelGuest, setLabelGuest] = useState<GuestDto | null>(null)
   const [savingLabel, setSavingLabel] = useState(false)
   const [zoom, setZoom] = useState(1)
+  // Table-name search: matching tables are highlighted on the canvas
+  const [tableSearch, setTableSearch] = useState("")
+  const matchedTableIds = useMemo(
+    () =>
+      new Set(
+        tables.filter((t) => tableMatchesSearch(t.name, tableSearch)).map((t) => t.id),
+      ),
+    [tables, tableSearch],
+  )
   // Canvas point picked via right-click → "Add table here"
   const [addTableAt, setAddTableAt] = useState<{ x: number; y: number } | null>(
     null,
@@ -458,6 +468,9 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
         isSuperAdmin={isSuperAdmin}
         selectedTableCount={selectedTableIds.size}
         onArrange={handleArrange}
+        tableSearch={tableSearch}
+        onTableSearchChange={setTableSearch}
+        matchedTableCount={matchedTableIds.size}
       />
       <div className="flex flex-1 overflow-hidden">
         <DragDropProvider
@@ -484,6 +497,7 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
             onClearTable={(tableId) => requestTableAction("clear", tableId)}
             isSuperAdmin={isSuperAdmin}
             selectedTableIds={selectedTableIds}
+            matchedTableIds={matchedTableIds}
             followOffset={followOffset}
             draggingTableId={groupDragTableId}
             onToggleSelectTable={handleToggleTableSelect}

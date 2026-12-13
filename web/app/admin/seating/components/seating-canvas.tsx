@@ -35,6 +35,8 @@ interface SeatingCanvasProps {
   isSuperAdmin?: boolean
   /** Multi-table selection (super admin) */
   selectedTableIds?: ReadonlySet<number>
+  /** Tables whose name matches the toolbar search */
+  matchedTableIds?: ReadonlySet<number>
   /** Live offset for selected tables that follow the one being dragged */
   followOffset?: { x: number; y: number } | null
   /** The selected table being dragged — it is shown by the drag overlay instead */
@@ -62,6 +64,7 @@ export function SeatingCanvas({
   onClearTable,
   isSuperAdmin = false,
   selectedTableIds = EMPTY_SELECTION,
+  matchedTableIds = EMPTY_SELECTION,
   followOffset = null,
   draggingTableId = null,
   onToggleSelectTable,
@@ -264,6 +267,7 @@ export function SeatingCanvas({
               onClearTable={onClearTable}
               isSuperAdmin={isSuperAdmin}
               selected={selectedTableIds.has(table.id)}
+              searchMatch={matchedTableIds.has(table.id)}
               followOffset={
                 followOffset &&
                 selectedTableIds.has(table.id) &&

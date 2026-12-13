@@ -19,6 +19,8 @@ interface DroppableTableProps {
   isSuperAdmin?: boolean
   /** Part of the multi-table selection (super admin) */
   selected?: boolean
+  /** Name matches the toolbar search: shown in amber */
+  searchMatch?: boolean
 }
 
 export const DroppableTable = memo(function DroppableTable({
@@ -30,6 +32,7 @@ export const DroppableTable = memo(function DroppableTable({
   onClearTable,
   isSuperAdmin = false,
   selected = false,
+  searchMatch = false,
 }: DroppableTableProps) {
   const { ref, isDropTarget } = useDroppable({
     id: `table-${table.id}`,
@@ -52,8 +55,16 @@ export const DroppableTable = memo(function DroppableTable({
           ? "scale-[1.03] border-blue-500 bg-blue-50 shadow-lg"
           : isDropTarget && isFull
             ? "border-red-400 bg-red-50"
-            : "border-gray-300"
-      } ${selected ? "ring-4 ring-blue-500 ring-offset-2" : ""}`}
+            : searchMatch
+              ? "border-amber-500 bg-amber-50 shadow-lg"
+              : "border-gray-300"
+      } ${
+        selected
+          ? "ring-4 ring-blue-500 ring-offset-2"
+          : searchMatch
+            ? "ring-4 ring-amber-400/70"
+            : ""
+      }`}
     >
       <div className="mb-1 flex w-full items-center justify-center gap-1">
         <span className="min-w-0 text-center text-xs font-semibold leading-tight break-words">{table.name}</span>
