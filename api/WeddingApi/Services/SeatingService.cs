@@ -286,10 +286,11 @@ public class SeatingService : ISeatingService
         if (string.IsNullOrEmpty(trimmed))
             return [];
 
+        var q = trimmed.ToLower();
         var matchingGuests = await _db.Guests
             .Include(g => g.Table!)
                 .ThenInclude(t => t.Guests)
-            .Where(g => g.Name.Contains(trimmed) || (g.Label != null && g.Label.Contains(trimmed)))
+            .Where(g => g.Name.ToLower().Contains(q) || (g.Label != null && g.Label.ToLower().Contains(q)))
             .OrderBy(g => g.SortOrder)
             .ToListAsync();
 

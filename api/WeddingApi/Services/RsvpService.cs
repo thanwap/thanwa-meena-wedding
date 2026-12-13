@@ -120,8 +120,11 @@ public class RsvpService : IRsvpService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var q = search.ToLower();
-            query = query.Where(r => r.Name.ToLower().Contains(q));
+            var q = search.Trim().ToLower();
+            query = query.Where(r =>
+                r.Name.ToLower().Contains(q)
+                || _db.Guests.Any(g => g.RsvpId == r.Id && g.SortOrder == 1
+                    && g.Label != null && g.Label.ToLower().Contains(q)));
         }
 
         if (!string.IsNullOrWhiteSpace(status) && status != "all")
@@ -135,9 +138,11 @@ public class RsvpService : IRsvpService
             .Take(pageSize)
             .ToListAsync();
 
+        var realNames = await OwnerRealNamesAsync(items.Select(r => r.Id).ToList());
+
         return new PagedResult<RsvpDto>
         {
-            Items = items.Select(ToDto).ToList(),
+            Items = items.Select(r => ToDto(r, realNames.GetValueOrDefault(r.Id))).ToList(),
             TotalCount = total,
             Page = page,
             PageSize = pageSize,
@@ -160,7 +165,7 @@ public class RsvpService : IRsvpService
     public async Task<RsvpDto?> GetAsync(int id)
     {
         var rsvp = await _db.Rsvps.FirstOrDefaultAsync(r => r.Id == id);
-        return rsvp is null ? null : ToDto(rsvp);
+        return rsvp is null ? null : await ToDtoWithRealNameAsync(rsvp);
     }
 
     public async Task<RsvpDto?> UpdateStatusAsync(int id, RsvpUpdateRequest request)
@@ -184,7 +189,7 @@ public class RsvpService : IRsvpService
             await _seating.GenerateGuestsForRsvpAsync(rsvp.Id);
         }
 
-        return ToDto(rsvp);
+        return await ToDtoWithRealNameAsync(rsvp);
     }
 
     public async Task<RsvpDto?> UpdateGuestCountAsync(int id, int guestCount)
@@ -237,7 +242,7 @@ public class RsvpService : IRsvpService
         await _db.SaveChangesAsync();
         // An added companion is unseated, a removed one may have been the last unseated one.
         await _seating.SyncRsvpStatusAsync(rsvp.Id);
-        return ToDto(rsvp);
+        return await ToDtoWithRealNameAsync(rsvp);
     }
 
     public async Task<bool> DeleteAsync(int id)
@@ -337,6 +342,29 @@ public class RsvpService : IRsvpService
         return value;
     }
 
-    private static RsvpDto ToDto(Rsvp r) =>
-        new(r.Id, r.Attending, r.Name, r.GuestCount, r.Dietary, r.Message, r.Status, r.CreatedAt, r.UpdatedAt);
+    private static RsvpDto ToDto(Rsvp r, string? realName = null) =>
+        new(r.Id, r.Attending, r.Name, r.GuestCount, r.Dietary, r.Message, r.Status, r.CreatedAt, r.UpdatedAt, realName);
+
+    private async Task<RsvpDto> ToDtoWithRealNameAsync(Rsvp r)
+    {
+        var realNames = await OwnerRealNamesAsync([r.Id]);
+        return ToDto(r, realNames.GetValueOrDefault(r.Id));
+    }
+
+    /// <summary>Real name (label) of each RSVP's own guest, keyed by RSVP id; RSVPs without one are left out.</summary>
+    private async Task<Dictionary<int, string>> OwnerRealNamesAsync(List<int> rsvpIds)
+    {
+        var rows = await _db.Guests
+            .Where(g => rsvpIds.Contains(g.RsvpId) && g.SortOrder == 1 && g.Label != null)
+            .Select(g => new { g.RsvpId, g.Label })
+            .ToListAsync();
+
+        var result = new Dictionary<int, string>();
+        foreach (var row in rows)
+        {
+            var label = row.Label!.Trim();
+            if (label.Length > 0) result.TryAdd(row.RsvpId, label);
+        }
+        return result;
+    }
 }

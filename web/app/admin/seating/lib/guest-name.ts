@@ -17,13 +17,25 @@ export function guestDisplayName(g: NamedGuest): string {
 }
 
 /**
- * One-line name for the guest lists inside a table: a labelled companion keeps
- * whose companion it is, e.g. "test123 (ผู้ติดตามของ aaaa)".
+ * One-line name for the guest lists inside a table. A labelled guest keeps the RSVP
+ * name visible, since companions refer to the party by it:
+ * owner "จอยลดา ใจดี (จอย)", companion "test123 (ผู้ติดตามของ จอย)".
  */
 export function guestTableName(g: OrderedGuest): string {
   const label = g.label?.trim()
   if (!label) return g.name
-  return g.sortOrder > 1 ? `${label} (ผู้ติดตามของ ${g.rsvpName})` : label
+  if (g.sortOrder > 1) return `${label} (ผู้ติดตามของ ${g.rsvpName})`
+  return containsWords(label, g.rsvpName) ? label : `${label} (${g.rsvpName})`
+}
+
+/**
+ * Whether `text` holds `words` as whole space-separated words, ignoring case.
+ * Thai has no spaces inside a name, so a plain substring check would wrongly
+ * treat "จอยลดา" as containing "จอย".
+ */
+function containsWords(text: string, words: string): boolean {
+  const norm = (s: string) => ` ${s.trim().toLowerCase().split(/\s+/).join(" ")} `
+  return norm(words).trim() !== "" && norm(text).includes(norm(words))
 }
 
 /** Second line under the display name: the generated name when labelled, else the party. */

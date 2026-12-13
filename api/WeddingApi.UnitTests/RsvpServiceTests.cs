@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Moq;
 using WeddingApi.Data;
 using WeddingApi.Dtos;
+using WeddingApi.Entities;
 using WeddingApi.Services;
 
 namespace WeddingApi.UnitTests;
@@ -213,5 +214,65 @@ public class RsvpServiceTests
 
         Assert.Equal(2, stats.TotalGuests);
         Assert.Equal(1, stats.Cancelled);
+    }
+
+    // ── Real name of the RSVP's own guest ───────────────────────────────────
+
+    private static Rsvp AddRsvpWithGuests(AppDbContext db, string name, string? ownerLabel, string? companionLabel = null)
+    {
+        var now = DateTime.UtcNow;
+        var rsvp = new Rsvp
+        {
+            Name = name, Attending = true, GuestCount = 2, Status = "pending",
+            CreatedAt = now, UpdatedAt = now,
+        };
+        rsvp.Guests.Add(new Guest { Name = name, Label = ownerLabel, SortOrder = 1, CreatedAt = now, UpdatedAt = now });
+        rsvp.Guests.Add(new Guest { Name = $"{name} (ผู้ติดตามคนที่ 1)", Label = companionLabel, SortOrder = 2, CreatedAt = now, UpdatedAt = now });
+        db.Rsvps.Add(rsvp);
+        return rsvp;
+    }
+
+    [Fact]
+    public async Task ListPagedAsync_CarriesOwnerRealName_IgnoringCompanionLabels()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvpWithGuests(db, "จอย", ownerLabel: " จอยลดา ใจดี ");
+        AddRsvpWithGuests(db, "Aom", ownerLabel: null, companionLabel: "Tom");
+        AddRsvpWithGuests(db, "Ple", ownerLabel: "   ");
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var page = await service.ListPagedAsync(1, 20, null, null);
+
+        Assert.Equal("จอยลดา ใจดี", page.Items.Single(r => r.Name == "จอย").RealName);
+        Assert.Null(page.Items.Single(r => r.Name == "Aom").RealName);
+        Assert.Null(page.Items.Single(r => r.Name == "Ple").RealName);
+    }
+
+    [Fact]
+    public async Task ListPagedAsync_SearchMatchesOwnerRealName_NotCompanionLabel()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvpWithGuests(db, "Joy", ownerLabel: "Joylada Jaidee");
+        AddRsvpWithGuests(db, "Aom", ownerLabel: null, companionLabel: "Jaidee Friend");
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var page = await service.ListPagedAsync(1, 20, " JAIDEE ", null);
+
+        var hit = Assert.Single(page.Items);
+        Assert.Equal("Joy", hit.Name);
+        Assert.Equal(1, page.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetAsync_CarriesOwnerRealName()
+    {
+        using var db = CreateInMemoryDb();
+        var rsvp = AddRsvpWithGuests(db, "จอย", ownerLabel: "จอยลดา ใจดี");
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        Assert.Equal("จอยลดา ใจดี", (await service.GetAsync(rsvp.Id))!.RealName);
     }
 }

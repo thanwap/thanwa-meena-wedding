@@ -120,6 +120,7 @@ function DetailDialog({
           <DialogTitle>{rsvp.name}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3 text-sm">
+          <Row label="Real name" value={rsvp.realName ?? "—"} />
           <Row label="Attending" value={rsvp.attending ? "Yes" : "No"} />
           <Row label="Guests" value={String(rsvp.guestCount)} />
           <Row label="Dietary" value={rsvp.dietary ?? "—"} />
@@ -571,7 +572,7 @@ export function RsvpsClient({
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Input
-          placeholder="Search by name…"
+          placeholder="Search by name or real name…"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="max-w-xs"
@@ -684,7 +685,14 @@ export function RsvpsClient({
                       />
                     </TableCell>
                   )}
-                  <TableCell className="font-medium">{rsvp.name}</TableCell>
+                  <TableCell className="font-medium">
+                    {rsvp.name}
+                    {rsvp.realName && rsvp.realName !== rsvp.name && (
+                      <span className="text-muted-foreground font-normal">
+                        {" "}({rsvp.realName})
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell>{rsvp.guestCount}</TableCell>
                   <TableCell className="max-w-[160px] truncate">
                     {rsvp.dietary ?? "—"}

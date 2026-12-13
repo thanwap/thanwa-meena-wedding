@@ -33,7 +33,9 @@ public record RsvpDto(
     string? Message,
     string Status,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    /// <summary>Real name an admin gave the RSVP's own guest (SortOrder 1); null if none.</summary>
+    string? RealName = null);
 
 public record RsvpStatsDto(
     int Total,

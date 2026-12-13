@@ -47,7 +47,19 @@ describe("guest name helpers", () => {
     const companion = guest({ name: "aaaa (ผู้ติดตามคนที่ 1)", rsvpName: "aaaa", sortOrder: 2 })
     expect(guestTableName({ ...companion, label: "test123" })).toBe("test123 (ผู้ติดตามของ aaaa)")
     expect(guestTableName(companion)).toBe("aaaa (ผู้ติดตามคนที่ 1)")
-    expect(guestTableName(guest({ label: "พี่จอย" }))).toBe("พี่จอย")
+    expect(guestTableName(guest({ label: "พี่จอย" }))).toBe("พี่จอย (จอย)")
+  })
+
+  it("table name keeps the RSVP name next to the owner's real name", () => {
+    expect(guestTableName(guest({ label: "จอยลดา ใจดี" }))).toBe("จอยลดา ใจดี (จอย)")
+    expect(guestTableName(guest({ label: " สมใจ " }))).toBe("สมใจ (จอย)")
+    // Real name already contains the RSVP name: no redundant parens
+    expect(guestTableName(guest({ label: "จอย สมใจ" }))).toBe("จอย สมใจ")
+    expect(guestTableName(guest({ label: "จอย" }))).toBe("จอย")
+    expect(
+      guestTableName(guest({ name: "Joy", rsvpName: "Joy", label: "joy smith" })),
+    ).toBe("joy smith")
+    expect(guestTableName(guest({ label: "  " }))).toBe("จอย")
   })
 
   it("search matches name, label and party, case-insensitive", () => {

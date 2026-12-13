@@ -15,6 +15,8 @@ export interface RsvpDto {
   status: RsvpStatus
   createdAt: string
   updatedAt: string
+  /** Real name an admin gave the RSVP's own guest (set on /admin/seating or /admin/guests) */
+  realName?: string | null
 }
 
 export interface RsvpStatsDto {

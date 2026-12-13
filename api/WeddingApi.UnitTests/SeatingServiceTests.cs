@@ -158,6 +158,20 @@ public class SeatingServiceTests
         Assert.Equal(["Joy", "พี่อ้อม"], hit.Table!.Guests);
     }
 
+    [Fact]
+    public async Task SearchGuestsAsync_MatchesNameAndLabel_IgnoringCase()
+    {
+        using var db = CreateInMemoryDb();
+        var rsvp = AddRsvp(db, "Joy", guests: 2, tableId: null);
+        rsvp.Guests.Single(g => g.SortOrder == 2).Label = "Aom Smith";
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        Assert.Equal("Aom Smith", Assert.Single(await service.SearchGuestsAsync(" aOM ")).GuestName);
+        // "joy" matches both generated names ("Joy", "Joy (1)"), whatever the case
+        Assert.Equal(["Joy", "Aom Smith"], (await service.SearchGuestsAsync("joy")).Select(r => r.GuestName));
+    }
+
     // ── List ─────────────────────────────────────────────────────────────────
 
     [Fact]
