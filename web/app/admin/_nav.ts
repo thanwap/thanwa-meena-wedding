@@ -8,6 +8,7 @@ import {
   RiUserLine,
   RiGiftLine,
   RiGroupLine,
+  RiPaletteLine,
 } from "@remixicon/react"
 import type { RemixiconComponentType } from "@remixicon/react"
 
@@ -81,6 +82,12 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/admin/users",
         label: "Users",
         icon: RiUserLine,
+        superAdminOnly: true,
+      },
+      {
+        href: "/admin/settings",
+        label: "Settings",
+        icon: RiPaletteLine,
         superAdminOnly: true,
       },
     ],

@@ -15,6 +15,7 @@ public class AppDbContext : DbContext
     public DbSet<Photo> Photos => Set<Photo>();
     public DbSet<PreweddingPhoto> PreweddingPhotos => Set<PreweddingPhoto>();
     public DbSet<GiftNotice> GiftNotices => Set<GiftNotice>();
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +39,10 @@ public class AppDbContext : DbContext
 
             entity.Property(e => e.Message)
                 .HasMaxLength(1000)
+                .IsRequired(false);
+
+            entity.Property(e => e.Side)
+                .HasMaxLength(10)
                 .IsRequired(false);
 
             entity.Property(e => e.CreatedAt).IsRequired();
@@ -268,6 +273,15 @@ public class AppDbContext : DbContext
                 .HasDefaultValueSql("now()");
 
             entity.HasIndex(e => e.TransferredAt).HasDatabaseName("idx_gift_notices_transferred_at");
+        });
+
+        modelBuilder.Entity<AppSetting>(entity =>
+        {
+            entity.ToTable("app_settings");
+            entity.HasKey(e => e.Key);
+            entity.Property(e => e.Key).HasColumnName("key").HasMaxLength(100);
+            entity.Property(e => e.Value).HasColumnName("value").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
         });
     }
 }

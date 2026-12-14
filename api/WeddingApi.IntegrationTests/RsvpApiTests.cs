@@ -148,6 +148,37 @@ public class RsvpApiTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(3, await GuestCount(name));
     }
 
+    [Fact]
+    public async Task Side_PatchRoundTrip_AndShowsOnSeatingGuests()
+    {
+        const string name = "Side Guest";
+        var post = await _client.PostAsJsonAsync("/api/rsvps", new RsvpCreateRequest(true, name, 1, null, null, null));
+        var created = await post.Content.ReadFromJsonAsync<RsvpDto>();
+
+        var bad = await _client.PatchAsJsonAsync($"/api/rsvps/{created!.Id}/side", new RsvpUpdateSideRequest("aunt"));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        var patch = await _client.PatchAsJsonAsync($"/api/rsvps/{created.Id}/side", new RsvpUpdateSideRequest("bride"));
+        Assert.Equal("bride", (await patch.Content.ReadFromJsonAsync<RsvpDto>())!.Side);
+
+        var overview = await _client.GetFromJsonAsync<SeatingOverviewDto>("/api/seating");
+        Assert.Equal("bride", overview!.UnassignedGuests.Single(g => g.RsvpName == name).RsvpSide);
+
+        var clear = await _client.PatchAsJsonAsync($"/api/rsvps/{created.Id}/side", new RsvpUpdateSideRequest(null));
+        Assert.Null((await clear.Content.ReadFromJsonAsync<RsvpDto>())!.Side);
+    }
+
+    [Fact]
+    public async Task SideColors_GetReturnsDefaults_PutNeedsSuperAdmin()
+    {
+        var colors = await _client.GetFromJsonAsync<SideColorsDto>("/api/settings/side-colors");
+        Assert.Matches("^#[0-9a-f]{6}$", colors!.Groom);
+
+        // The test user has no role, so the super-admin-only PUT is refused.
+        var put = await _client.PutAsJsonAsync("/api/settings/side-colors", new SideColorsDto("#ffffff", "#000000"));
+        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+    }
+
     private async Task<int> GuestCount(string rsvpName)
     {
         var page = await _client.GetFromJsonAsync<GuestPageDto>(

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { CreateTableDialog } from "./create-table-dialog"
 import { MAX_ZOOM, MIN_ZOOM } from "./seating-canvas"
+import { SideLegend } from "./side-legend"
 
 export type ArrangeCommand =
   | "left"
@@ -126,6 +127,7 @@ export function SeatingToolbar({
         <Badge variant="outline">
           {assignedGuests}/{totalGuests} assigned
         </Badge>
+        <SideLegend />
         {onTableSearchChange && (
           <div className="flex items-center gap-2">
             <div className="relative">

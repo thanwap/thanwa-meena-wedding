@@ -14,7 +14,8 @@ public record AdminRsvpCreateRequest(
     int GuestCount,
     string? Dietary,
     string? Message,
-    string Status);
+    string Status,
+    string? Side = null);
 
 public record RsvpUpdateRequest(string Status);
 
@@ -23,6 +24,11 @@ public record RsvpUpdateGuestCountRequest(int GuestCount);
 public record BatchUpdateStatusRequest(List<int> Ids, string Status);
 
 public record BatchDeleteRequest(List<int> Ids);
+
+/// <summary>Side is "groom", "bride" or null (clears it).</summary>
+public record RsvpUpdateSideRequest(string? Side);
+
+public record BatchUpdateSideRequest(List<int> Ids, string? Side);
 
 public record RsvpDto(
     int Id,
@@ -35,7 +41,9 @@ public record RsvpDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     /// <summary>Real name an admin gave the RSVP's own guest (SortOrder 1); null if none.</summary>
-    string? RealName = null);
+    string? RealName = null,
+    /// <summary>"groom", "bride" or null when not set.</summary>
+    string? Side = null);
 
 public record RsvpStatsDto(
     int Total,

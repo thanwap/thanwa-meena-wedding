@@ -3,6 +3,8 @@
 import { useDraggable } from "@dnd-kit/react"
 import type { GuestDto } from "../types"
 import { guestDisplayName, guestSubtitle } from "../lib/guest-name"
+import { SIDE_LABELS, tableTint } from "@/lib/side-colors"
+import { useSideColors } from "../lib/side-colors-context"
 
 interface DraggableGuestProps {
   guest: GuestDto
@@ -22,6 +24,7 @@ export function DraggableGuest({
     data: { type: "guest", guest },
     disabled: !isSuperAdmin,
   })
+  const sideColors = useSideColors()
 
   return (
     <div
@@ -44,6 +47,14 @@ export function DraggableGuest({
         >
           ✓
         </button>
+      )}
+      {guest.rsvpSide && (
+        <span
+          className="inline-block size-2.5 flex-shrink-0 rounded-full border border-black/15"
+          style={{ background: tableTint(sideColors[guest.rsvpSide]) }}
+          title={SIDE_LABELS[guest.rsvpSide]}
+          aria-label={SIDE_LABELS[guest.rsvpSide]}
+        />
       )}
       <div className="min-w-0">
         <div className="truncate font-medium">{guestDisplayName(guest)}</div>

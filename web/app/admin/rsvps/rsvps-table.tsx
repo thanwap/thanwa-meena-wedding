@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -47,10 +47,13 @@ import {
   regenerateGuests,
   updateGuestCount,
   updateRsvpStatus,
+  updateRsvpSide,
+  batchUpdateSide,
 } from "./actions"
 import { planStatusChange, type StatusChange, type StatusChangePlan } from "./lib/status-change"
 import type { RsvpDto, RsvpStatsDto, RsvpStatus } from "./actions"
 import { PageHeader } from "@/components/admin/page-header"
+import { SIDE_LABELS, tableTint, type RsvpSide, type SideColors } from "@/lib/side-colors"
 
 // ── Status helpers ──────────────────────────────────────────────────────────
 
@@ -67,6 +70,70 @@ const STATUS_LABELS: Record<RsvpStatus, string> = {
   pending: "Pending",
   confirmed: "Confirmed",
   cancelled: "Cancelled",
+}
+
+// ── Side helpers ────────────────────────────────────────────────────────────
+
+/** "none" stands in for "not set": Select values cannot be null. */
+type SideValue = RsvpSide | "none"
+
+const SIDE_OPTIONS: { value: SideValue; label: string }[] = [
+  { value: "groom", label: SIDE_LABELS.groom },
+  { value: "bride", label: SIDE_LABELS.bride },
+  { value: "none", label: "ไม่ระบุ" },
+]
+
+const toSide = (v: SideValue): RsvpSide | null => (v === "none" ? null : v)
+
+function SideBadge({ side, colors }: { side: RsvpSide | null | undefined; colors: SideColors }) {
+  if (!side) return <span className="text-muted-foreground">—</span>
+  return (
+    <Badge
+      variant="outline"
+      className="text-foreground border-black/10"
+      style={{ background: tableTint(colors[side]) }}
+    >
+      {SIDE_LABELS[side]}
+    </Badge>
+  )
+}
+
+function SideSelect({
+  rsvp,
+  colors,
+  disabled,
+  onChange,
+}: {
+  rsvp: RsvpDto
+  colors: SideColors
+  disabled: boolean
+  onChange: (side: RsvpSide | null) => void
+}) {
+  const value: SideValue = rsvp.side ?? "none"
+  return (
+    <Select
+      items={SIDE_OPTIONS}
+      value={value}
+      onValueChange={(v) => v && v !== value && onChange(toSide(v as SideValue))}
+    >
+      <SelectTrigger
+        size="sm"
+        className="w-28"
+        disabled={disabled}
+        aria-label={`Side: ${rsvp.name}`}
+        style={rsvp.side ? { background: tableTint(colors[rsvp.side]) } : undefined}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SIDE_OPTIONS.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
 }
 
 // ── Stats bar ───────────────────────────────────────────────────────────────
@@ -107,10 +174,12 @@ function DetailDialog({
   rsvp,
   open,
   onOpenChange,
+  sideColors,
 }: {
   rsvp: RsvpDto | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  sideColors: SideColors
 }) {
   if (!rsvp) return null
   return (
@@ -121,6 +190,9 @@ function DetailDialog({
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <Row label="Real name" value={rsvp.realName ?? "—"} />
+          <Row label="Side">
+            <SideBadge side={rsvp.side} colors={sideColors} />
+          </Row>
           <Row label="Attending" value={rsvp.attending ? "Yes" : "No"} />
           <Row label="Guests" value={String(rsvp.guestCount)} />
           <Row label="Dietary" value={rsvp.dietary ?? "—"} />
@@ -170,6 +242,7 @@ const EMPTY_FORM = {
   dietary: "",
   message: "",
   status: "confirmed",
+  side: "none",
 }
 
 function AddGuestDialog({
@@ -207,6 +280,7 @@ function AddGuestDialog({
           dietary: form.dietary.trim() || undefined,
           message: form.message.trim() || undefined,
           status: form.status as RsvpStatus,
+          side: toSide(form.side as SideValue),
         })
         onCreated(created)
         setForm(EMPTY_FORM)
@@ -259,18 +333,35 @@ function AddGuestDialog({
               />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ag-status">Status</Label>
-            <Select value={form.status} onValueChange={(v) => v && set("status", v)}>
-              <SelectTrigger id="ag-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="confirmed">Confirmed</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="ag-status">Status</Label>
+              <Select value={form.status} onValueChange={(v) => v && set("status", v)}>
+                <SelectTrigger id="ag-status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="confirmed">Confirmed</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ag-side">Side</Label>
+              <Select items={SIDE_OPTIONS} value={form.side} onValueChange={(v) => v && set("side", v)}>
+                <SelectTrigger id="ag-side" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SIDE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ag-dietary">Dietary restrictions</Label>
@@ -317,6 +408,8 @@ export function RsvpsClient({
   totalCount,
   search,
   statusFilter,
+  sideFilter = "all",
+  sideColors,
   isSuperAdmin = false,
 }: {
   initialStats: RsvpStatsDto
@@ -327,6 +420,8 @@ export function RsvpsClient({
   totalCount: number
   search: string
   statusFilter: string
+  sideFilter?: string
+  sideColors: SideColors
   isSuperAdmin?: boolean
 }) {
   const router = useRouter()
@@ -356,7 +451,7 @@ export function RsvpsClient({
   useEffect(() => {
     const timeout = setTimeout(() => {
       if (searchInput === search) return
-      navigate({ search: searchInput, status: statusFilter, page: 1 })
+      navigate({ search: searchInput, page: 1 })
     }, 400)
     return () => clearTimeout(timeout)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,14 +460,17 @@ export function RsvpsClient({
   function navigate({
     search: s = searchInput,
     status: st = statusFilter,
+    side: sd = sideFilter,
     page: p = page,
-  }: { search?: string; status?: string; page?: number }) {
+  }: { search?: string; status?: string; side?: string; page?: number }) {
     const params = new URLSearchParams(searchParams.toString())
     params.set("page", String(p))
     if (s) params.set("search", s)
     else params.delete("search")
     if (st && st !== "all") params.set("status", st)
     else params.delete("status")
+    if (sd && sd !== "all") params.set("side", sd)
+    else params.delete("side")
     router.push(`${pathname}?${params}`)
   }
 
@@ -463,6 +561,35 @@ export function RsvpsClient({
         toast.success(change === "cancel" ? `Cancelled ${noun}` : `Restored ${noun}`)
         // Re-read rows, stats and the status filter from the server.
         router.refresh()
+      } catch (e) {
+        toast.error((e as Error).message)
+      }
+    })
+  }
+
+  function handleSideChange(rsvp: RsvpDto, side: RsvpSide | null) {
+    startTransition(async () => {
+      try {
+        const updated = await updateRsvpSide(rsvp.id, side)
+        setRsvps((prev) => prev.map((r) => (r.id === rsvp.id ? { ...r, side: updated.side } : r)))
+        toast.success(side ? `"${rsvp.name}" → ${SIDE_LABELS[side]}` : `Cleared side for "${rsvp.name}"`)
+      } catch (e) {
+        toast.error((e as Error).message)
+      }
+    })
+  }
+
+  function handleBatchSide(side: RsvpSide | null) {
+    const ids = [...selectedIds]
+    startTransition(async () => {
+      try {
+        await batchUpdateSide(ids, side)
+        setRsvps((prev) => prev.map((r) => (selectedIds.has(r.id) ? { ...r, side } : r)))
+        setSelectedIds(new Set())
+        const noun = `${ids.length} RSVP${ids.length > 1 ? "s" : ""}`
+        toast.success(side ? `${noun} → ${SIDE_LABELS[side]}` : `Cleared side for ${noun}`)
+        // The side filter may no longer match the changed rows.
+        if (sideFilter !== "all") router.refresh()
       } catch (e) {
         toast.error((e as Error).message)
       }
@@ -594,6 +721,23 @@ export function RsvpsClient({
             </button>
           ))}
         </div>
+        <Select
+          items={[{ value: "all", label: "All sides" }, ...SIDE_OPTIONS]}
+          value={sideFilter}
+          onValueChange={(v) => v && navigate({ side: v, page: 1 })}
+        >
+          <SelectTrigger size="sm" className="w-32 sm:ml-auto" aria-label="Filter by side">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All sides</SelectItem>
+            {SIDE_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Batch toolbar */}
@@ -619,6 +763,21 @@ export function RsvpsClient({
             >
               Restore
             </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={isPending}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Set side ▾
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {SIDE_OPTIONS.map((o) => (
+                  <DropdownMenuItem key={o.value} onClick={() => handleBatchSide(toSide(o.value))}>
+                    {o.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="destructive"
               size="sm"
@@ -654,6 +813,7 @@ export function RsvpsClient({
                 </TableHead>
               )}
               <TableHead>Name</TableHead>
+              <TableHead>Side</TableHead>
               <TableHead>Guests</TableHead>
               <TableHead>Dietary</TableHead>
               <TableHead>Status</TableHead>
@@ -667,7 +827,7 @@ export function RsvpsClient({
             {rsvps.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={isSuperAdmin ? 7 : 5}
+                  colSpan={isSuperAdmin ? 8 : 6}
                   className="text-muted-foreground text-center"
                 >
                   No RSVPs found.
@@ -691,6 +851,18 @@ export function RsvpsClient({
                       <span className="text-muted-foreground font-normal">
                         {" "}({rsvp.realName})
                       </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {isSuperAdmin ? (
+                      <SideSelect
+                        rsvp={rsvp}
+                        colors={sideColors}
+                        disabled={isPending}
+                        onChange={(side) => handleSideChange(rsvp, side)}
+                      />
+                    ) : (
+                      <SideBadge side={rsvp.side} colors={sideColors} />
                     )}
                   </TableCell>
                   <TableCell>{rsvp.guestCount}</TableCell>
@@ -766,6 +938,7 @@ export function RsvpsClient({
         rsvp={detailRsvp}
         open={detailOpen}
         onOpenChange={setDetailOpen}
+        sideColors={sideColors}
       />
 
       {/* Add Guest dialog */}

@@ -7,7 +7,9 @@ public record GuestDto(
     string Name,
     int SortOrder,
     string RsvpName,
-    string? Label);
+    string? Label,
+    /// <summary>Side of the guest's RSVP: "groom", "bride" or null.</summary>
+    string? RsvpSide = null);
 
 public record GuestListItemDto(
     int Id,

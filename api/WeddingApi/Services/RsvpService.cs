@@ -89,6 +89,9 @@ public class RsvpService : IRsvpService
         if (request.GuestCount < 1 || request.GuestCount > 10)
             throw new ArgumentOutOfRangeException(nameof(request), "GuestCount must be between 1 and 10.");
 
+        if (!RsvpSides.IsValid(request.Side))
+            throw new ArgumentException("Side must be 'groom', 'bride' or empty.", nameof(request));
+
         var validStatuses = new[] { "pending", "confirmed", "cancelled" };
         var status = validStatuses.Contains(request.Status) ? request.Status : "confirmed";
 
@@ -101,6 +104,7 @@ public class RsvpService : IRsvpService
             Dietary = string.IsNullOrWhiteSpace(request.Dietary) ? null : SafeEncoder.Encode(request.Dietary.Trim()),
             Message = string.IsNullOrWhiteSpace(request.Message) ? null : SafeEncoder.Encode(request.Message.Trim()),
             Status = status,
+            Side = request.Side,
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -114,7 +118,7 @@ public class RsvpService : IRsvpService
         return ToDto(rsvp);
     }
 
-    public async Task<PagedResult<RsvpDto>> ListPagedAsync(int page, int pageSize, string? search, string? status)
+    public async Task<PagedResult<RsvpDto>> ListPagedAsync(int page, int pageSize, string? search, string? status, string? side = null)
     {
         var query = _db.Rsvps.AsQueryable();
 
@@ -129,6 +133,11 @@ public class RsvpService : IRsvpService
 
         if (!string.IsNullOrWhiteSpace(status) && status != "all")
             query = query.Where(r => r.Status == status);
+
+        if (side is RsvpSides.Groom or RsvpSides.Bride)
+            query = query.Where(r => r.Side == side);
+        else if (side == "none")
+            query = query.Where(r => r.Side == null);
 
         query = query.OrderByDescending(r => r.CreatedAt);
 
@@ -245,6 +254,36 @@ public class RsvpService : IRsvpService
         return await ToDtoWithRealNameAsync(rsvp);
     }
 
+    public async Task<RsvpDto?> UpdateSideAsync(int id, string? side)
+    {
+        if (!RsvpSides.IsValid(side))
+            throw new ArgumentException("Side must be 'groom', 'bride' or empty.", nameof(side));
+
+        var rsvp = await _db.Rsvps.FirstOrDefaultAsync(r => r.Id == id);
+        if (rsvp is null) return null;
+
+        rsvp.Side = side;
+        rsvp.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return await ToDtoWithRealNameAsync(rsvp);
+    }
+
+    public async Task<int> BatchUpdateSideAsync(List<int> ids, string? side)
+    {
+        if (!RsvpSides.IsValid(side))
+            throw new ArgumentException("Side must be 'groom', 'bride' or empty.", nameof(side));
+
+        var rsvps = await _db.Rsvps.Where(r => ids.Contains(r.Id)).ToListAsync();
+        var now = DateTime.UtcNow;
+        foreach (var r in rsvps)
+        {
+            r.Side = side;
+            r.UpdatedAt = now;
+        }
+        await _db.SaveChangesAsync();
+        return rsvps.Count;
+    }
+
     public async Task<bool> DeleteAsync(int id)
     {
         var rsvp = await _db.Rsvps.FirstOrDefaultAsync(r => r.Id == id);
@@ -317,7 +356,7 @@ public class RsvpService : IRsvpService
             .ToListAsync();
 
         var sb = new StringBuilder();
-        sb.AppendLine("Id,Attending,Name,GuestCount,Dietary,Message,Status,CreatedAt");
+        sb.AppendLine("Id,Attending,Name,GuestCount,Dietary,Message,Status,Side,CreatedAt");
 
         foreach (var r in rsvps)
         {
@@ -329,6 +368,7 @@ public class RsvpService : IRsvpService
                 CsvEscape(r.Dietary ?? ""),
                 CsvEscape(r.Message ?? ""),
                 r.Status,
+                r.Side ?? "",
                 r.CreatedAt.ToString("O")));
         }
 
@@ -343,7 +383,7 @@ public class RsvpService : IRsvpService
     }
 
     private static RsvpDto ToDto(Rsvp r, string? realName = null) =>
-        new(r.Id, r.Attending, r.Name, r.GuestCount, r.Dietary, r.Message, r.Status, r.CreatedAt, r.UpdatedAt, realName);
+        new(r.Id, r.Attending, r.Name, r.GuestCount, r.Dietary, r.Message, r.Status, r.CreatedAt, r.UpdatedAt, realName, r.Side);
 
     private async Task<RsvpDto> ToDtoWithRealNameAsync(Rsvp r)
     {

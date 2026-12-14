@@ -1,3 +1,5 @@
+import type { RsvpSide } from "@/lib/side-colors"
+
 export interface GuestDto {
   id: number
   rsvpId: number
@@ -7,6 +9,8 @@ export interface GuestDto {
   rsvpName: string
   /** Real name an admin gave a generated companion; `name` stays as generated. */
   label: string | null
+  /** Side of the guest's RSVP, set on /admin/rsvps */
+  rsvpSide?: RsvpSide | null
 }
 
 export interface WeddingTableDto {

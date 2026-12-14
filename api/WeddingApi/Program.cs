@@ -25,6 +25,7 @@ builder.Services.AddSingleton<IImageProcessor, ImageSharpProcessor>();
 builder.Services.AddScoped<IPreweddingPhotoService, PreweddingPhotoService>();
 builder.Services.AddSingleton<ISlipStorage, SupabaseSlipStorage>();
 builder.Services.AddScoped<IGiftNoticeService, GiftNoticeService>();
+builder.Services.AddScoped<ISettingsService, SettingsService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 // ─── CORS ──────────────────────────────────────────────────────────────────

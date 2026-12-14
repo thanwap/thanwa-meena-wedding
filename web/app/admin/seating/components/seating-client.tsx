@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, useTransition, useRef } from "react"
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
+import { DEFAULT_SIDE_COLORS, tableBackground, type SideColors } from "@/lib/side-colors"
+import { SideColorsContext } from "../lib/side-colors-context"
 import { SeatingToolbar, type ArrangeCommand } from "./seating-toolbar"
 import { GuestSidebar } from "./guest-sidebar"
 import { SeatingCanvas, clampZoom } from "./seating-canvas"
@@ -36,10 +38,15 @@ import {
 
 interface SeatingClientProps {
   initialData: SeatingOverviewDto
+  sideColors?: SideColors
   isSuperAdmin?: boolean
 }
 
-export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClientProps) {
+export function SeatingClient({
+  initialData,
+  sideColors = DEFAULT_SIDE_COLORS,
+  isSuperAdmin = false,
+}: SeatingClientProps) {
   const [tables, setTables] = useState<WeddingTableDto[]>(initialData.tables)
   const [unassigned, setUnassigned] = useState<GuestDto[]>(
     initialData.unassignedGuests,
@@ -456,167 +463,170 @@ export function SeatingClient({ initialData, isSuperAdmin = false }: SeatingClie
   }
 
   return (
-    <div className="-mx-6 -my-8 flex h-[calc(100svh-3rem)] flex-col">
-      <SeatingToolbar
-        totalTables={tables.length}
-        totalGuests={totalGuests}
-        assignedGuests={assignedGuests}
-        zoom={zoom}
-        onZoomIn={() => setZoom((z) => clampZoom(z + 0.1))}
-        onZoomOut={() => setZoom((z) => clampZoom(z - 0.1))}
-        onZoomReset={() => setZoom(1)}
-        onCreateTable={handleCreateTable}
-        isSuperAdmin={isSuperAdmin}
-        selectedTableCount={selectedTableIds.size}
-        onArrange={handleArrange}
-        tableSearch={tableSearch}
-        onTableSearchChange={setTableSearch}
-        matchedTableCount={matchedTableIds.size}
-      />
-      <div className="flex flex-1 overflow-hidden">
-        <DragDropProvider
-          onDragStart={handleDragStart}
-          onDragMove={handleDragMove}
-          onDragEnd={handleDragEnd}
-        >
-          <GuestSidebar
-            guests={unassigned}
-            selectedGuestIds={selectedGuestIds}
-            onToggleSelect={handleToggleGuestSelect}
-            onSelectAll={handleSelectAllGuests}
-            isSuperAdmin={isSuperAdmin}
-          />
-          <SeatingCanvas
-            tables={tables}
-            zoom={zoom}
-            onZoomChange={setZoom}
-            onAddTableAt={setAddTableAt}
-            onUnassignGuest={handleUnassignGuest}
-            onEditGuest={setLabelGuest}
-            onEditTable={setEditingTable}
-            onDeleteTable={(tableId) => requestTableAction("delete", tableId)}
-            onClearTable={(tableId) => requestTableAction("clear", tableId)}
-            isSuperAdmin={isSuperAdmin}
-            selectedTableIds={selectedTableIds}
-            matchedTableIds={matchedTableIds}
-            followOffset={followOffset}
-            draggingTableId={groupDragTableId}
-            onToggleSelectTable={handleToggleTableSelect}
-            onSelectTables={handleSelectTables}
-            onClearSelection={handleClearTableSelection}
-          />
-          <DragOverlay dropAnimation={null}>
-            {(source) => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const data = source.data as any
+    <SideColorsContext.Provider value={sideColors}>
+      <div className="-mx-6 -my-8 flex h-[calc(100svh-3rem)] flex-col">
+        <SeatingToolbar
+          totalTables={tables.length}
+          totalGuests={totalGuests}
+          assignedGuests={assignedGuests}
+          zoom={zoom}
+          onZoomIn={() => setZoom((z) => clampZoom(z + 0.1))}
+          onZoomOut={() => setZoom((z) => clampZoom(z - 0.1))}
+          onZoomReset={() => setZoom(1)}
+          onCreateTable={handleCreateTable}
+          isSuperAdmin={isSuperAdmin}
+          selectedTableCount={selectedTableIds.size}
+          onArrange={handleArrange}
+          tableSearch={tableSearch}
+          onTableSearchChange={setTableSearch}
+          matchedTableCount={matchedTableIds.size}
+        />
+        <div className="flex flex-1 overflow-hidden">
+          <DragDropProvider
+            onDragStart={handleDragStart}
+            onDragMove={handleDragMove}
+            onDragEnd={handleDragEnd}
+          >
+            <GuestSidebar
+              guests={unassigned}
+              selectedGuestIds={selectedGuestIds}
+              onToggleSelect={handleToggleGuestSelect}
+              onSelectAll={handleSelectAllGuests}
+              isSuperAdmin={isSuperAdmin}
+            />
+            <SeatingCanvas
+              tables={tables}
+              zoom={zoom}
+              onZoomChange={setZoom}
+              onAddTableAt={setAddTableAt}
+              onUnassignGuest={handleUnassignGuest}
+              onEditGuest={setLabelGuest}
+              onEditTable={setEditingTable}
+              onDeleteTable={(tableId) => requestTableAction("delete", tableId)}
+              onClearTable={(tableId) => requestTableAction("clear", tableId)}
+              isSuperAdmin={isSuperAdmin}
+              selectedTableIds={selectedTableIds}
+              matchedTableIds={matchedTableIds}
+              followOffset={followOffset}
+              draggingTableId={groupDragTableId}
+              onToggleSelectTable={handleToggleTableSelect}
+              onSelectTables={handleSelectTables}
+              onClearSelection={handleClearTableSelection}
+            />
+            <DragOverlay dropAnimation={null}>
+              {(source) => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const data = source.data as any
 
-              if (data?.type === "guest" && data.guest) {
-                const guest = data.guest as GuestDto
-                const isMulti = selectedGuestIds.has(guest.id) && selectedGuestIds.size > 1
+                if (data?.type === "guest" && data.guest) {
+                  const guest = data.guest as GuestDto
+                  const isMulti = selectedGuestIds.has(guest.id) && selectedGuestIds.size > 1
 
-                if (isMulti) {
-                  return (
-                    <div className="pointer-events-none cursor-grabbing rounded-md border border-blue-400 bg-blue-50 px-3 py-2 text-sm shadow-xl ring-1 ring-blue-300 rotate-2">
-                      <div className="font-semibold text-blue-700">
-                        {selectedGuestIds.size} guests
+                  if (isMulti) {
+                    return (
+                      <div className="pointer-events-none cursor-grabbing rounded-md border border-blue-400 bg-blue-50 px-3 py-2 text-sm shadow-xl ring-1 ring-blue-300 rotate-2">
+                        <div className="font-semibold text-blue-700">
+                          {selectedGuestIds.size} guests
+                        </div>
+                        <div className="text-blue-500 text-xs truncate max-w-[160px]">
+                          {guestDisplayName(guest)}{selectedGuestIds.size > 1 ? ` +${selectedGuestIds.size - 1} more` : ""}
+                        </div>
                       </div>
-                      <div className="text-blue-500 text-xs truncate max-w-[160px]">
-                        {guestDisplayName(guest)}{selectedGuestIds.size > 1 ? ` +${selectedGuestIds.size - 1} more` : ""}
+                    )
+                  }
+
+                  return (
+                    <div className="cursor-grabbing rounded-md border bg-white px-3 py-2 text-sm shadow-xl ring-1 ring-blue-300 rotate-2 pointer-events-none">
+                      <div className="font-medium">{guestDisplayName(guest)}</div>
+                      {guestSubtitle(guest) && (
+                        <div className="text-muted-foreground text-xs">{guestSubtitle(guest)}</div>
+                      )}
+                    </div>
+                  )
+                }
+
+                if (data?.type === "table-move" && data.tableId) {
+                  const table = tables.find((t) => t.id === data.tableId)
+                  if (!table) return null
+                  const isFull = table.guests.length >= table.capacity
+                  const isCircle = table.shape === "circle"
+                  const background = tableBackground(table.guests, sideColors)
+                  const othersMoving =
+                    groupDragTableId === table.id ? selectedTableIds.size - 1 : 0
+                  return (
+                    <div
+                      style={{ zoom, ...(background ? { background } : {}) }}
+                      className={`pointer-events-none relative flex cursor-grabbing flex-col items-center justify-start border-2 border-gray-400 bg-white shadow-2xl rotate-1 ${
+                        isCircle
+                          ? "h-64 w-64 rounded-full p-6"
+                          : "h-40 w-80 rounded-lg p-4"
+                      }`}
+                    >
+                      {othersMoving > 0 && (
+                        <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-[10px] text-white">
+                          +{othersMoving} table{othersMoving === 1 ? "" : "s"}
+                        </Badge>
+                      )}
+                      <div className="mb-1 flex w-full items-center justify-center gap-1">
+                        <span className="min-w-0 text-center text-xs font-semibold leading-tight break-words">{table.name}</span>
+                        <Badge
+                          variant={isFull ? "destructive" : "secondary"}
+                          className="ml-1 text-[10px]"
+                        >
+                          {table.guests.length}/{table.capacity}
+                        </Badge>
+                      </div>
+                      <div className={`w-full flex-1 space-y-0.5 overflow-y-auto ${isCircle ? "px-2 text-center" : ""}`}>
+                        {table.guests.map((guest) => (
+                          <div
+                            key={guest.id}
+                            className="text-muted-foreground block w-full truncate text-[11px]"
+                          >
+                            {guestTableName(guest)}
+                          </div>
+                        ))}
                       </div>
                     </div>
                   )
                 }
 
-                return (
-                  <div className="cursor-grabbing rounded-md border bg-white px-3 py-2 text-sm shadow-xl ring-1 ring-blue-300 rotate-2 pointer-events-none">
-                    <div className="font-medium">{guestDisplayName(guest)}</div>
-                    {guestSubtitle(guest) && (
-                      <div className="text-muted-foreground text-xs">{guestSubtitle(guest)}</div>
-                    )}
-                  </div>
-                )
-              }
-
-              if (data?.type === "table-move" && data.tableId) {
-                const table = tables.find((t) => t.id === data.tableId)
-                if (!table) return null
-                const isFull = table.guests.length >= table.capacity
-                const isCircle = table.shape === "circle"
-                const othersMoving =
-                  groupDragTableId === table.id ? selectedTableIds.size - 1 : 0
-                return (
-                  <div
-                    style={{ zoom }}
-                    className={`pointer-events-none relative flex cursor-grabbing flex-col items-center justify-start border-2 border-gray-400 bg-white shadow-2xl rotate-1 ${
-                      isCircle
-                        ? "h-64 w-64 rounded-full p-6"
-                        : "h-40 w-80 rounded-lg p-4"
-                    }`}
-                  >
-                    {othersMoving > 0 && (
-                      <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-[10px] text-white">
-                        +{othersMoving} table{othersMoving === 1 ? "" : "s"}
-                      </Badge>
-                    )}
-                    <div className="mb-1 flex w-full items-center justify-center gap-1">
-                      <span className="min-w-0 text-center text-xs font-semibold leading-tight break-words">{table.name}</span>
-                      <Badge
-                        variant={isFull ? "destructive" : "secondary"}
-                        className="ml-1 text-[10px]"
-                      >
-                        {table.guests.length}/{table.capacity}
-                      </Badge>
-                    </div>
-                    <div className={`w-full flex-1 space-y-0.5 overflow-y-auto ${isCircle ? "px-2 text-center" : ""}`}>
-                      {table.guests.map((guest) => (
-                        <div
-                          key={guest.id}
-                          className="text-muted-foreground block w-full truncate text-[11px]"
-                        >
-                          {guestTableName(guest)}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )
-              }
-
-              return null
-            }}
-          </DragOverlay>
-        </DragDropProvider>
+                return null
+              }}
+            </DragOverlay>
+          </DragDropProvider>
+        </div>
+        <CreateTableDialog
+          open={addTableAt !== null}
+          onOpenChange={(open) => {
+            if (!open) setAddTableAt(null)
+          }}
+          onCreateTable={(data) => handleCreateTable(data, addTableAt)}
+        />
+        <ConfirmTableActionDialog
+          open={confirmAction?.open ?? false}
+          action={confirmAction?.action ?? "delete"}
+          table={confirmAction?.table ?? null}
+          onCancel={closeTableAction}
+          onConfirm={() => {
+            if (!confirmAction?.open) return
+            const id = confirmAction.table.id
+            if (confirmAction.action === "delete") handleDeleteTable(id)
+            else handleClearTable(id)
+            closeTableAction()
+          }}
+        />
+        <GuestLabelDialog
+          guest={labelGuest}
+          pending={savingLabel}
+          onClose={() => setLabelGuest(null)}
+          onSave={handleSaveLabel}
+        />
+        <EditTableDialog
+          table={editingTable}
+          onClose={() => setEditingTable(null)}
+          onUpdateTable={handleUpdateTable}
+        />
       </div>
-      <CreateTableDialog
-        open={addTableAt !== null}
-        onOpenChange={(open) => {
-          if (!open) setAddTableAt(null)
-        }}
-        onCreateTable={(data) => handleCreateTable(data, addTableAt)}
-      />
-      <ConfirmTableActionDialog
-        open={confirmAction?.open ?? false}
-        action={confirmAction?.action ?? "delete"}
-        table={confirmAction?.table ?? null}
-        onCancel={closeTableAction}
-        onConfirm={() => {
-          if (!confirmAction?.open) return
-          const id = confirmAction.table.id
-          if (confirmAction.action === "delete") handleDeleteTable(id)
-          else handleClearTable(id)
-          closeTableAction()
-        }}
-      />
-      <GuestLabelDialog
-        guest={labelGuest}
-        pending={savingLabel}
-        onClose={() => setLabelGuest(null)}
-        onSave={handleSaveLabel}
-      />
-      <EditTableDialog
-        table={editingTable}
-        onClose={() => setEditingTable(null)}
-        onUpdateTable={handleUpdateTable}
-      />
-    </div>
+    </SideColorsContext.Provider>
   )
 }

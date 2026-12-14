@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WeddingApi.Security;
 using WeddingApi.Dtos;
+using WeddingApi.Entities;
 using WeddingApi.Services;
 
 namespace WeddingApi.Controllers;
@@ -13,6 +14,7 @@ public class RsvpController : ControllerBase
 {
     private readonly IRsvpService _service;
     private static readonly string[] ValidStatuses = ["pending", "confirmed", "cancelled"];
+    private const string InvalidSide = "Side must be 'groom', 'bride' or empty.";
 
     public RsvpController(IRsvpService service)
     {
@@ -58,6 +60,9 @@ public class RsvpController : ControllerBase
         if (request.GuestCount < 1 || request.GuestCount > 10)
             return BadRequest(new { error = "GuestCount must be between 1 and 10." });
 
+        if (!RsvpSides.IsValid(request.Side))
+            return BadRequest(new { error = InvalidSide });
+
         var created = await _service.AdminCreateAsync(request);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
@@ -67,11 +72,12 @@ public class RsvpController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null,
-        [FromQuery] string? status = null)
+        [FromQuery] string? status = null,
+        [FromQuery] string? side = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var result = await _service.ListPagedAsync(page, pageSize, search, status);
+        var result = await _service.ListPagedAsync(page, pageSize, search, status, side);
         return Ok(result);
     }
 
@@ -121,6 +127,28 @@ public class RsvpController : ControllerBase
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    [HttpPatch("{id:int}/side")]
+    public async Task<IActionResult> UpdateSide(int id, [FromBody] RsvpUpdateSideRequest request)
+    {
+        if (!RsvpSides.IsValid(request.Side))
+            return BadRequest(new { error = InvalidSide });
+
+        var updated = await _service.UpdateSideAsync(id, request.Side);
+        return updated is null ? NotFound() : Ok(updated);
+    }
+
+    [HttpPost("batch-side")]
+    public async Task<IActionResult> BatchUpdateSide([FromBody] BatchUpdateSideRequest request)
+    {
+        if (!RsvpSides.IsValid(request.Side))
+            return BadRequest(new { error = InvalidSide });
+        if (request.Ids is null || request.Ids.Count == 0)
+            return BadRequest(new { error = "No IDs provided." });
+
+        var count = await _service.BatchUpdateSideAsync(request.Ids, request.Side);
+        return Ok(new { updated = count });
     }
 
     [HttpDelete("{id:int}")]

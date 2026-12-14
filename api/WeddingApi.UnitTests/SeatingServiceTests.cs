@@ -217,6 +217,25 @@ public class SeatingServiceTests
     }
 
     [Fact]
+    public async Task GetOverviewAsync_GuestsCarryTheirRsvpSide()
+    {
+        using var db = CreateInMemoryDb();
+        var table = AddTable(db, capacity: 8);
+        await db.SaveChangesAsync();
+        AddRsvp(db, "A", guests: 2, tableId: table.Id).Side = "groom";
+        AddRsvp(db, "B", guests: 1, tableId: null).Side = "bride";
+        AddRsvp(db, "C", guests: 1, tableId: table.Id);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var overview = await service.GetOverviewAsync();
+
+        Assert.Equal(new string?[] { "groom", "groom", null },
+            overview.Tables.Single().Guests.Select(g => g.RsvpSide));
+        Assert.Equal("bride", overview.UnassignedGuests.Single().RsvpSide);
+    }
+
+    [Fact]
     public async Task SearchGuestsAsync_ListsTableMatesByParty()
     {
         using var db = CreateInMemoryDb();

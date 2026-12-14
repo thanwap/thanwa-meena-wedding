@@ -525,5 +525,5 @@ public class SeatingService : ISeatingService
             t.Guests.OrderBy(g => g.RsvpId).ThenBy(g => g.SortOrder).Select(ToGuestDto).ToList());
 
     private static GuestDto ToGuestDto(Guest g) =>
-        new(g.Id, g.RsvpId, g.TableId, g.Name, g.SortOrder, g.Rsvp.Name, g.Label);
+        new(g.Id, g.RsvpId, g.TableId, g.Name, g.SortOrder, g.Rsvp.Name, g.Label, g.Rsvp.Side);
 }

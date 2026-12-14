@@ -275,4 +275,118 @@ public class RsvpServiceTests
 
         Assert.Equal("จอยลดา ใจดี", (await service.GetAsync(rsvp.Id))!.RealName);
     }
+
+    // ── Side (groom / bride) ─────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("groom")]
+    [InlineData("bride")]
+    [InlineData(null)]
+    public async Task UpdateSideAsync_SetsOrClearsSide(string? side)
+    {
+        using var db = CreateInMemoryDb();
+        var rsvp = AddRsvpWithGuests(db, "Joy", ownerLabel: null);
+        rsvp.Side = "bride";
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var result = await service.UpdateSideAsync(rsvp.Id, side);
+
+        Assert.Equal(side, result!.Side);
+        Assert.Equal(side, (await db.Rsvps.SingleAsync()).Side);
+    }
+
+    [Fact]
+    public async Task UpdateSideAsync_RejectsUnknownSide()
+    {
+        using var db = CreateInMemoryDb();
+        var rsvp = AddRsvpWithGuests(db, "Joy", ownerLabel: null);
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateSideAsync(rsvp.Id, "Groom"));
+    }
+
+    [Fact]
+    public async Task UpdateSideAsync_UnknownId_ReturnsNull()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        Assert.Null(await service.UpdateSideAsync(999, "groom"));
+    }
+
+    [Fact]
+    public async Task BatchUpdateSideAsync_SetsOnlyListedRsvps()
+    {
+        using var db = CreateInMemoryDb();
+        var a = AddRsvpWithGuests(db, "A", ownerLabel: null);
+        var b = AddRsvpWithGuests(db, "B", ownerLabel: null);
+        var c = AddRsvpWithGuests(db, "C", ownerLabel: null);
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var count = await service.BatchUpdateSideAsync([a.Id, b.Id], "groom");
+
+        Assert.Equal(2, count);
+        Assert.Equal("groom", (await db.Rsvps.FindAsync(a.Id))!.Side);
+        Assert.Equal("groom", (await db.Rsvps.FindAsync(b.Id))!.Side);
+        Assert.Null((await db.Rsvps.FindAsync(c.Id))!.Side);
+    }
+
+    [Theory]
+    [InlineData("groom", "A")]
+    [InlineData("bride", "B")]
+    [InlineData("none", "C")]
+    public async Task ListPagedAsync_FiltersBySide(string side, string expected)
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvpWithGuests(db, "A", ownerLabel: null).Side = "groom";
+        AddRsvpWithGuests(db, "B", ownerLabel: null).Side = "bride";
+        AddRsvpWithGuests(db, "C", ownerLabel: null);
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var page = await service.ListPagedAsync(1, 20, null, null, side);
+
+        Assert.Equal(expected, Assert.Single(page.Items).Name);
+    }
+
+    [Fact]
+    public async Task ListPagedAsync_AnyOtherSideValue_DoesNotFilter()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvpWithGuests(db, "A", ownerLabel: null).Side = "groom";
+        AddRsvpWithGuests(db, "C", ownerLabel: null);
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        Assert.Equal(2, (await service.ListPagedAsync(1, 20, null, null, "all")).TotalCount);
+    }
+
+    [Fact]
+    public async Task AdminCreateAsync_StoresSide()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var dto = await service.AdminCreateAsync(
+            new AdminRsvpCreateRequest(true, "Aunt", 1, null, null, "confirmed", "bride"));
+
+        Assert.Equal("bride", dto.Side);
+    }
+
+    [Fact]
+    public async Task ExportCsvAsync_IncludesSideColumn()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvpWithGuests(db, "A", ownerLabel: null).Side = "groom";
+        await db.SaveChangesAsync();
+        var service = new RsvpService(db, CreateMockSeating());
+
+        var lines = (await service.ExportCsvAsync()).Split('\n');
+
+        Assert.Contains(",Status,Side,", lines[0]);
+        Assert.Contains(",groom,", lines[1]);
+    }
 }

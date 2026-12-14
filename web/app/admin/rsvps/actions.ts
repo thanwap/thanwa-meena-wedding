@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { adminFetch } from "@/lib/admin-fetch"
+import type { RsvpSide } from "@/lib/side-colors"
 
 export type RsvpStatus = "pending" | "confirmed" | "cancelled"
 
@@ -17,6 +18,8 @@ export interface RsvpDto {
   updatedAt: string
   /** Real name an admin gave the RSVP's own guest (set on /admin/seating or /admin/guests) */
   realName?: string | null
+  /** Groom's or bride's side, set by an admin; null until then */
+  side?: RsvpSide | null
 }
 
 export interface RsvpStatsDto {
@@ -49,10 +52,12 @@ export async function getRsvps(
   pageSize = 20,
   search = "",
   status = "",
+  side = "",
 ): Promise<PagedResult<RsvpDto>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (search) params.set("search", search)
   if (status && status !== "all") params.set("status", status)
+  if (side && side !== "all") params.set("side", side)
   const res = await adminFetch(`/api/rsvps?${params}`, { cache: "no-store" })
   if (!res.ok) throw new Error(`Failed to fetch RSVPs: ${res.status}`)
   return res.json()
@@ -74,6 +79,7 @@ export interface CreateRsvpInput {
   dietary?: string
   message?: string
   status: RsvpStatus
+  side?: RsvpSide | null
 }
 
 export async function createRsvp(input: CreateRsvpInput): Promise<RsvpDto> {
@@ -86,6 +92,7 @@ export async function createRsvp(input: CreateRsvpInput): Promise<RsvpDto> {
       dietary: input.dietary ?? null,
       message: input.message ?? null,
       status: input.status,
+      side: input.side ?? null,
     }),
   })
   if (!res.ok) {
@@ -147,4 +154,30 @@ export async function batchDelete(ids: number[]): Promise<number> {
   const data = await res.json()
   revalidatePath("/admin/rsvps")
   return data.deleted
+}
+
+export async function updateRsvpSide(id: number, side: RsvpSide | null): Promise<RsvpDto> {
+  const res = await adminFetch(`/api/rsvps/${id}/side`, {
+    method: "PATCH",
+    body: JSON.stringify({ side }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? `Failed to update side: ${res.status}`)
+  }
+  revalidatePath("/admin/rsvps")
+  revalidatePath("/admin/seating")
+  return res.json()
+}
+
+export async function batchUpdateSide(ids: number[], side: RsvpSide | null): Promise<number> {
+  const res = await adminFetch("/api/rsvps/batch-side", {
+    method: "POST",
+    body: JSON.stringify({ ids, side }),
+  })
+  if (!res.ok) throw new Error(`Failed to batch update side: ${res.status}`)
+  const data = await res.json()
+  revalidatePath("/admin/rsvps")
+  revalidatePath("/admin/seating")
+  return data.updated
 }

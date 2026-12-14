@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { GuestDto, WeddingTableDto } from "../types"
 import { guestDisplayName, guestTableName } from "../lib/guest-name"
+import { tableBackground } from "@/lib/side-colors"
+import { useSideColors } from "../lib/side-colors-context"
 
 interface DroppableTableProps {
   table: WeddingTableDto
@@ -42,10 +44,15 @@ export const DroppableTable = memo(function DroppableTable({
 
   const isFull = table.guests.length >= table.capacity
   const isCircle = table.shape === "circle"
+  const sideColors = useSideColors()
+  // Drop-target and search highlights take over the fill while they are active.
+  const sideBackground =
+    isDropTarget || searchMatch ? undefined : tableBackground(table.guests, sideColors)
 
   return (
     <div
       ref={ref}
+      style={sideBackground ? { background: sideBackground } : undefined}
       className={`flex flex-col items-center justify-start border-2 bg-white shadow-md transition-all duration-150 ${
         isCircle
           ? "h-64 w-64 rounded-full p-6"
