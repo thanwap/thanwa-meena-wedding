@@ -35,8 +35,10 @@ interface SeatingCanvasProps {
   isSuperAdmin?: boolean
   /** Multi-table selection (super admin) */
   selectedTableIds?: ReadonlySet<number>
-  /** Tables whose name matches the toolbar search */
+  /** Tables matching the toolbar search (by table name or a seated guest) */
   matchedTableIds?: ReadonlySet<number>
+  /** Seated guests whose name matches the toolbar guest search */
+  matchedGuestIds?: ReadonlySet<number>
   /** Live offset for selected tables that follow the one being dragged */
   followOffset?: { x: number; y: number } | null
   /** The selected table being dragged — it is shown by the drag overlay instead */
@@ -65,6 +67,7 @@ export function SeatingCanvas({
   isSuperAdmin = false,
   selectedTableIds = EMPTY_SELECTION,
   matchedTableIds = EMPTY_SELECTION,
+  matchedGuestIds = EMPTY_SELECTION,
   followOffset = null,
   draggingTableId = null,
   onToggleSelectTable,
@@ -268,6 +271,10 @@ export function SeatingCanvas({
               isSuperAdmin={isSuperAdmin}
               selected={selectedTableIds.has(table.id)}
               searchMatch={matchedTableIds.has(table.id)}
+              // Only matched tables get the set, so the rest keep their memo
+              matchedGuestIds={
+                matchedTableIds.has(table.id) ? matchedGuestIds : EMPTY_SELECTION
+              }
               followOffset={
                 followOffset &&
                 selectedTableIds.has(table.id) &&

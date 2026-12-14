@@ -85,6 +85,10 @@ interface SeatingToolbarProps {
   tableSearch?: string
   onTableSearchChange?: (value: string) => void
   matchedTableCount?: number
+  guestSearch?: string
+  onGuestSearchChange?: (value: string) => void
+  /** Seated guests matching the guest search */
+  matchedGuestCount?: number
 }
 
 export function SeatingToolbar({
@@ -102,6 +106,9 @@ export function SeatingToolbar({
   tableSearch = "",
   onTableSearchChange,
   matchedTableCount = 0,
+  guestSearch = "",
+  onGuestSearchChange,
+  matchedGuestCount = 0,
 }: SeatingToolbarProps) {
   const renderItem = (item: ArrangeItem) => {
     const Icon = item.icon
@@ -129,39 +136,24 @@ export function SeatingToolbar({
         </Badge>
         <SideLegend />
         {onTableSearchChange && (
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <RiSearchLine className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
-              <Input
-                type="search"
-                value={tableSearch}
-                onChange={(e) => onTableSearchChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") onTableSearchChange("")
-                }}
-                placeholder="Search tables…"
-                aria-label="Search tables by name"
-                className="w-52 pr-7 pl-7 [&::-webkit-search-cancel-button]:hidden"
-              />
-              {tableSearch && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => onTableSearchChange("")}
-                  className="absolute top-1/2 right-1 size-5 -translate-y-1/2"
-                  aria-label="Clear table search"
-                  title="Clear search"
-                >
-                  <RiCloseLine />
-                </Button>
-              )}
-            </div>
-            {tableSearch.trim() && (
-              <Badge variant={matchedTableCount > 0 ? "secondary" : "destructive"}>
-                {matchedTableCount} found
-              </Badge>
-            )}
-          </div>
+          <SearchBox
+            value={tableSearch}
+            onChange={onTableSearchChange}
+            placeholder="Search tables…"
+            label="Search tables by name"
+            clearLabel="Clear table search"
+            matchCount={matchedTableCount}
+          />
+        )}
+        {onGuestSearchChange && (
+          <SearchBox
+            value={guestSearch}
+            onChange={onGuestSearchChange}
+            placeholder="Search guests…"
+            label="Search seated guests by name"
+            clearLabel="Clear guest search"
+            matchCount={matchedGuestCount}
+          />
         )}
       </div>
       <div className="flex items-center gap-4">
@@ -222,6 +214,58 @@ export function SeatingToolbar({
         </div>
         {isSuperAdmin && <CreateTableDialog onCreateTable={onCreateTable} />}
       </div>
+    </div>
+  )
+}
+
+function SearchBox({
+  value,
+  onChange,
+  placeholder,
+  label,
+  clearLabel,
+  matchCount,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  label: string
+  clearLabel: string
+  matchCount: number
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="relative">
+        <RiSearchLine className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
+        <Input
+          type="search"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onChange("")
+          }}
+          placeholder={placeholder}
+          aria-label={label}
+          className="w-44 pr-7 pl-7 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {value && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => onChange("")}
+            className="absolute top-1/2 right-1 size-5 -translate-y-1/2"
+            aria-label={clearLabel}
+            title="Clear search"
+          >
+            <RiCloseLine />
+          </Button>
+        )}
+      </div>
+      {value.trim() && (
+        <Badge variant={matchCount > 0 ? "secondary" : "destructive"}>
+          {matchCount} found
+        </Badge>
+      )}
     </div>
   )
 }

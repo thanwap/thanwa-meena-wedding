@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { tableMatchesSearch } from "@/app/admin/seating/lib/table-search"
+import { guestMatchesSearch, tableMatchesSearch } from "@/app/admin/seating/lib/table-search"
 
 describe("tableMatchesSearch", () => {
   it("matches nothing for an empty or blank query", () => {
@@ -20,5 +20,21 @@ describe("tableMatchesSearch", () => {
   it("matches Thai names", () => {
     expect(tableMatchesSearch("โต๊ะเพื่อนมหาลัย", "เพื่อน")).toBe(true)
     expect(tableMatchesSearch("โต๊ะครอบครัว", "เพื่อน")).toBe(false)
+  })
+})
+
+describe("guestMatchesSearch", () => {
+  const joy = { name: "จอย (ผู้ติดตามคนที่ 1)", label: "สมชาย ใจดี" }
+
+  it("matches nobody for an empty or blank query", () => {
+    expect(guestMatchesSearch(joy, "")).toBe(false)
+    expect(guestMatchesSearch(joy, "  ")).toBe(false)
+  })
+
+  it("matches the guest name or label", () => {
+    expect(guestMatchesSearch(joy, "จอย")).toBe(true)
+    expect(guestMatchesSearch(joy, "สมชาย")).toBe(true)
+    expect(guestMatchesSearch({ name: "Alice Smith", label: null }, " alice ")).toBe(true)
+    expect(guestMatchesSearch({ name: "Alice Smith", label: null }, "bob")).toBe(false)
   })
 })

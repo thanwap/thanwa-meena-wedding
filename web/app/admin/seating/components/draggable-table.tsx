@@ -14,8 +14,10 @@ interface DraggableTableProps {
   onClearTable: (tableId: number) => void
   isSuperAdmin?: boolean
   selected?: boolean
-  /** Name matches the toolbar search */
+  /** Matches the toolbar search (table name or a seated guest) */
   searchMatch?: boolean
+  /** Guests to highlight: their name matches the toolbar guest search */
+  matchedGuestIds?: ReadonlySet<number>
   /** Live offset (canvas units) while another selected table is being dragged */
   followOffset?: { x: number; y: number } | null
   /** Shift/⌘ + click toggles this table in the selection */
@@ -32,6 +34,7 @@ export const DraggableTable = memo(function DraggableTable({
   isSuperAdmin = false,
   selected = false,
   searchMatch = false,
+  matchedGuestIds,
   followOffset = null,
   onToggleSelect,
 }: DraggableTableProps) {
@@ -76,6 +79,7 @@ export const DraggableTable = memo(function DraggableTable({
         isSuperAdmin={isSuperAdmin}
         selected={selected}
         searchMatch={searchMatch}
+        matchedGuestIds={matchedGuestIds}
       />
     </div>
   )

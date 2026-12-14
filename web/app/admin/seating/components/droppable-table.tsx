@@ -21,9 +21,13 @@ interface DroppableTableProps {
   isSuperAdmin?: boolean
   /** Part of the multi-table selection (super admin) */
   selected?: boolean
-  /** Name matches the toolbar search: shown in amber */
+  /** Matches the toolbar search (table name or a seated guest): shown in amber */
   searchMatch?: boolean
+  /** Guests whose name matches the toolbar guest search: marked in the list */
+  matchedGuestIds?: ReadonlySet<number>
 }
+
+const GUEST_MATCH_CLASS = "rounded-sm bg-amber-300 px-1 font-semibold text-amber-950"
 
 export const DroppableTable = memo(function DroppableTable({
   table,
@@ -35,6 +39,7 @@ export const DroppableTable = memo(function DroppableTable({
   isSuperAdmin = false,
   selected = false,
   searchMatch = false,
+  matchedGuestIds,
 }: DroppableTableProps) {
   const { ref, isDropTarget } = useDroppable({
     id: `table-${table.id}`,
@@ -88,8 +93,9 @@ export const DroppableTable = memo(function DroppableTable({
           isCircle ? "px-2 text-center" : ""
         }`}
       >
-        {table.guests.map((guest) =>
-          isSuperAdmin ? (
+        {table.guests.map((guest) => {
+          const guestMatch = matchedGuestIds?.has(guest.id) ?? false
+          return isSuperAdmin ? (
             <div
               key={guest.id}
               className={`flex w-full items-center gap-1 ${
@@ -99,7 +105,9 @@ export const DroppableTable = memo(function DroppableTable({
               <button
                 type="button"
                 onClick={() => onEditGuest?.(guest)}
-                className="text-muted-foreground hover:text-foreground min-w-0 cursor-pointer truncate text-[11px] hover:underline"
+                className={`min-w-0 cursor-pointer truncate text-[11px] hover:underline ${
+                  guestMatch ? GUEST_MATCH_CLASS : "text-muted-foreground hover:text-foreground"
+                }`}
                 title={
                   guest.label
                     ? `${guest.name} — click to edit the real name`
@@ -122,13 +130,15 @@ export const DroppableTable = memo(function DroppableTable({
           ) : (
             <div
               key={guest.id}
-              className="text-muted-foreground block w-full truncate text-[11px]"
+              className={`block w-full truncate text-[11px] ${
+                guestMatch ? GUEST_MATCH_CLASS : "text-muted-foreground"
+              }`}
               title={guest.label ? guest.name : undefined}
             >
               {guestTableName(guest)}
             </div>
-          ),
-        )}
+          )
+        })}
       </div>
 
       {isSuperAdmin && (

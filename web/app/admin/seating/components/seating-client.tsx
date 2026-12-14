@@ -18,7 +18,7 @@ import {
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
 import { guestDisplayName, guestSubtitle, guestTableName, sortByParty } from "../lib/guest-name"
 import { GuestLabelDialog } from "./guest-label-dialog"
-import { tableMatchesSearch } from "../lib/table-search"
+import { guestMatchesSearch, tableMatchesSearch } from "../lib/table-search"
 import { setGuestLabel } from "../../guests/actions"
 import {
   alignTables,
@@ -59,12 +59,33 @@ export function SeatingClient({
   const [zoom, setZoom] = useState(1)
   // Table-name search: matching tables are highlighted on the canvas
   const [tableSearch, setTableSearch] = useState("")
+  // Guest-name search: matching seated guests and their tables are highlighted
+  const [guestSearch, setGuestSearch] = useState("")
+  const matchedGuestIds = useMemo(
+    () =>
+      new Set(
+        tables.flatMap((t) =>
+          t.guests.filter((g) => guestMatchesSearch(g, guestSearch)).map((g) => g.id),
+        ),
+      ),
+    [tables, guestSearch],
+  )
+  const tableNameMatchCount = useMemo(
+    () => tables.filter((t) => tableMatchesSearch(t.name, tableSearch)).length,
+    [tables, tableSearch],
+  )
   const matchedTableIds = useMemo(
     () =>
       new Set(
-        tables.filter((t) => tableMatchesSearch(t.name, tableSearch)).map((t) => t.id),
+        tables
+          .filter(
+            (t) =>
+              tableMatchesSearch(t.name, tableSearch) ||
+              t.guests.some((g) => matchedGuestIds.has(g.id)),
+          )
+          .map((t) => t.id),
       ),
-    [tables, tableSearch],
+    [tables, tableSearch, matchedGuestIds],
   )
   // Canvas point picked via right-click → "Add table here"
   const [addTableAt, setAddTableAt] = useState<{ x: number; y: number } | null>(
@@ -479,7 +500,10 @@ export function SeatingClient({
           onArrange={handleArrange}
           tableSearch={tableSearch}
           onTableSearchChange={setTableSearch}
-          matchedTableCount={matchedTableIds.size}
+          matchedTableCount={tableNameMatchCount}
+          guestSearch={guestSearch}
+          onGuestSearchChange={setGuestSearch}
+          matchedGuestCount={matchedGuestIds.size}
         />
         <div className="flex flex-1 overflow-hidden">
           <DragDropProvider
@@ -507,6 +531,7 @@ export function SeatingClient({
               isSuperAdmin={isSuperAdmin}
               selectedTableIds={selectedTableIds}
               matchedTableIds={matchedTableIds}
+              matchedGuestIds={matchedGuestIds}
               followOffset={followOffset}
               draggingTableId={groupDragTableId}
               onToggleSelectTable={handleToggleTableSelect}
