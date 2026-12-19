@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache"
 import { adminFetch } from "@/lib/admin-fetch"
-import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "./types"
+import type {
+  FloorElementDto,
+  FloorElementInput,
+  GuestDto,
+  SeatingOverviewDto,
+  WeddingTableDto,
+} from "./types"
 
 export async function getSeatingOverview(): Promise<SeatingOverviewDto> {
   const res = await adminFetch("/api/seating", { cache: "no-store" })
@@ -79,4 +85,47 @@ export async function updateGuest(
 export async function unassignGuest(id: number): Promise<void> {
   const res = await adminFetch(`/api/seating/guests/${id}/unassign`, { method: "PATCH" })
   if (!res.ok) throw new Error(`Failed to unassign guest: ${res.status}`)
+}
+
+export async function createElement(
+  data: FloorElementInput & { positionX?: number; positionY?: number },
+): Promise<FloorElementDto> {
+  const res = await adminFetch("/api/seating/elements", {
+    method: "POST",
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) throw new Error(`Failed to create element: ${res.status}`)
+  revalidatePath("/admin/seating")
+  return res.json()
+}
+
+export async function updateElement(
+  id: number,
+  data: Partial<FloorElementInput>,
+): Promise<FloorElementDto> {
+  const res = await adminFetch(`/api/seating/elements/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) throw new Error(`Failed to update element: ${res.status}`)
+  revalidatePath("/admin/seating")
+  return res.json()
+}
+
+export async function updateElementPosition(
+  id: number,
+  positionX: number,
+  positionY: number,
+): Promise<void> {
+  const res = await adminFetch(`/api/seating/elements/${id}/position`, {
+    method: "PATCH",
+    body: JSON.stringify({ positionX, positionY }),
+  })
+  if (!res.ok) throw new Error(`Failed to update element position: ${res.status}`)
+}
+
+export async function deleteElement(id: number): Promise<void> {
+  const res = await adminFetch(`/api/seating/elements/${id}`, { method: "DELETE" })
+  if (!res.ok) throw new Error(`Failed to delete element: ${res.status}`)
+  revalidatePath("/admin/seating")
 }

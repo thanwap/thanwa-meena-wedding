@@ -5,6 +5,7 @@ import {
   RiAlignItemBottomLine,
   RiCloseLine,
   RiSearchLine,
+  RiShapesLine,
   RiAlignItemHorizontalCenterLine,
   RiAlignItemLeftLine,
   RiAlignItemRightLine,
@@ -79,6 +80,8 @@ interface SeatingToolbarProps {
     capacity: number
     shape: string
   }) => void
+  /** Opens the "Add Element" dialog (stage, speaker…) */
+  onAddElement?: () => void
   isSuperAdmin?: boolean
   selectedTableCount?: number
   onArrange?: (command: ArrangeCommand) => void
@@ -100,6 +103,7 @@ export function SeatingToolbar({
   onZoomOut,
   onZoomReset,
   onCreateTable,
+  onAddElement,
   isSuperAdmin = false,
   selectedTableCount = 0,
   onArrange,
@@ -212,6 +216,12 @@ export function SeatingToolbar({
             <RiAddLine />
           </Button>
         </div>
+        {isSuperAdmin && onAddElement && (
+          <Button variant="outline" size="sm" onClick={onAddElement}>
+            <RiShapesLine />
+            Add Element
+          </Button>
+        )}
         {isSuperAdmin && <CreateTableDialog onCreateTable={onCreateTable} />}
       </div>
     </div>

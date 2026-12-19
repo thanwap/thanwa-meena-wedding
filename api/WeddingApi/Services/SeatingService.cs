@@ -30,9 +30,12 @@ public class SeatingService : ISeatingService
             .ThenBy(g => g.SortOrder)
             .ToListAsync();
 
+        var elements = await _db.FloorElements.OrderBy(e => e.Id).ToListAsync();
+
         return new SeatingOverviewDto(
             tables.Select(ToTableDto).ToList(),
-            unassigned.Select(ToGuestDto).ToList());
+            unassigned.Select(ToGuestDto).ToList(),
+            elements.Select(ToElementDto).ToList());
     }
 
     public async Task<WeddingTableDto> CreateTableAsync(WeddingTableCreateRequest request)
@@ -99,6 +102,68 @@ public class SeatingService : ISeatingService
         foreach (var rsvpId in affectedRsvpIds)
             await SyncRsvpStatusAsync(rsvpId);
 
+        return true;
+    }
+
+    public async Task<FloorElementDto> CreateElementAsync(FloorElementCreateRequest request)
+    {
+        var now = DateTime.UtcNow;
+        var element = new FloorElement
+        {
+            Label = request.Label.Trim(),
+            Shape = request.Shape,
+            Width = request.Width,
+            Height = request.Height,
+            PositionX = Math.Max(0, request.PositionX ?? 100),
+            PositionY = Math.Max(0, request.PositionY ?? 100),
+            Rotation = request.Shape == "rectangle" ? NormalizeRotation(request.Rotation ?? 0) : 0,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _db.FloorElements.Add(element);
+        await _db.SaveChangesAsync();
+        return ToElementDto(element);
+    }
+
+    public async Task<FloorElementDto?> UpdateElementAsync(int id, FloorElementUpdateRequest request)
+    {
+        var element = await _db.FloorElements.FirstOrDefaultAsync(e => e.Id == id);
+        if (element is null) return null;
+
+        if (request.Label is not null) element.Label = request.Label.Trim();
+        if (request.Shape is not null) element.Shape = request.Shape;
+        if (request.Width.HasValue) element.Width = request.Width.Value;
+        if (request.Height.HasValue) element.Height = request.Height.Value;
+        if (request.Rotation.HasValue) element.Rotation = NormalizeRotation(request.Rotation.Value);
+        // Only rectangles turn; a circle keeps its footprint
+        if (element.Shape != "rectangle") element.Rotation = 0;
+        element.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return ToElementDto(element);
+    }
+
+    public async Task<bool> UpdateElementPositionAsync(int id, WeddingTablePositionRequest request)
+    {
+        var element = await _db.FloorElements.FirstOrDefaultAsync(e => e.Id == id);
+        if (element is null) return false;
+
+        element.PositionX = request.PositionX;
+        element.PositionY = request.PositionY;
+        element.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> DeleteElementAsync(int id)
+    {
+        var element = await _db.FloorElements.FirstOrDefaultAsync(e => e.Id == id);
+        if (element is null) return false;
+
+        _db.FloorElements.Remove(element);
+        await _db.SaveChangesAsync();
         return true;
     }
 
@@ -523,6 +588,13 @@ public class SeatingService : ISeatingService
         new(t.Id, t.Name, t.Capacity, t.Shape, t.PositionX, t.PositionY,
             // Grouped by party (owner, then companions), so a party sits together in the list.
             t.Guests.OrderBy(g => g.RsvpId).ThenBy(g => g.SortOrder).Select(ToGuestDto).ToList());
+
+    private static FloorElementDto ToElementDto(FloorElement e) =>
+        new(e.Id, e.Label, e.Shape, e.PositionX, e.PositionY, e.Width, e.Height, e.Rotation);
+
+    /// <summary>Whole degrees in 0–359 (e.g. -90 → 270, 450 → 90).</summary>
+    public static double NormalizeRotation(double degrees) =>
+        ((Math.Round(degrees) % 360) + 360) % 360;
 
     private static GuestDto ToGuestDto(Guest g) =>
         new(g.Id, g.RsvpId, g.TableId, g.Name, g.SortOrder, g.Rsvp.Name, g.Label, g.Rsvp.Side);

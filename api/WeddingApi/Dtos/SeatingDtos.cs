@@ -56,7 +56,37 @@ public record WeddingTableDto(
 
 public record SeatingOverviewDto(
     List<WeddingTableDto> Tables,
-    List<GuestDto> UnassignedGuests);
+    List<GuestDto> UnassignedGuests,
+    List<FloorElementDto>? Elements = null);
+
+/// <summary>Non-table shape on the chart (stage, speaker…).</summary>
+public record FloorElementDto(
+    int Id,
+    string Label,
+    string Shape,
+    double PositionX,
+    double PositionY,
+    double Width,
+    double Height,
+    double Rotation = 0);
+
+/// <summary>Position is optional; the element goes to (100, 100) without one.</summary>
+public record FloorElementCreateRequest(
+    string Label,
+    string Shape,
+    double Width,
+    double Height,
+    double? PositionX = null,
+    double? PositionY = null,
+    double? Rotation = null);
+
+/// <summary>Null fields are left unchanged.</summary>
+public record FloorElementUpdateRequest(
+    string? Label,
+    string? Shape,
+    double? Width,
+    double? Height,
+    double? Rotation = null);
 
 public record WeddingTableCreateRequest(
     string Name,

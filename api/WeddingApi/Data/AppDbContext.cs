@@ -11,6 +11,7 @@ public class AppDbContext : DbContext
     public DbSet<Rsvp> Rsvps => Set<Rsvp>();
     public DbSet<Guest> Guests => Set<Guest>();
     public DbSet<WeddingTable> WeddingTables => Set<WeddingTable>();
+    public DbSet<FloorElement> FloorElements => Set<FloorElement>();
     public DbSet<GuestbookEntry> GuestbookEntries => Set<GuestbookEntry>();
     public DbSet<Photo> Photos => Set<Photo>();
     public DbSet<PreweddingPhoto> PreweddingPhotos => Set<PreweddingPhoto>();
@@ -83,6 +84,18 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(e => e.RsvpId);
             entity.HasIndex(e => e.TableId);
+        });
+
+        modelBuilder.Entity<FloorElement>(entity =>
+        {
+            entity.ToTable("floor_elements");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).UseIdentityColumn();
+            entity.Property(e => e.Label).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.Shape).HasMaxLength(20).IsRequired();
+            entity.Property(e => e.Rotation).HasDefaultValue(0.0);
+            entity.Property(e => e.CreatedAt).IsRequired();
+            entity.Property(e => e.UpdatedAt).IsRequired();
         });
 
         modelBuilder.Entity<WeddingTable>(entity =>

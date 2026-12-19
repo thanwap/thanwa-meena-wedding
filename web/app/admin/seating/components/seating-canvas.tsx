@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { RiAddLine } from "@remixicon/react"
+import { RiAddLine, RiShapesLine } from "@remixicon/react"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -9,7 +9,8 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { DraggableTable } from "./draggable-table"
-import type { GuestDto, WeddingTableDto } from "../types"
+import { DraggableFloorElement } from "./floor-element"
+import type { FloorElementDto, GuestDto, WeddingTableDto } from "../types"
 import { rectFromPoints, tablesInRect, type Rect } from "../lib/table-geometry"
 
 export const CANVAS_WIDTH = 4800
@@ -27,6 +28,15 @@ interface SeatingCanvasProps {
   onZoomChange: (updater: (zoom: number) => number) => void
   /** Right-click → "Add table here". Receives the clicked point in canvas units. */
   onAddTableAt: (position: { x: number; y: number }) => void
+  /** Non-table shapes (stage, speaker…), drawn under the tables */
+  elements?: FloorElementDto[]
+  /** Right-click → "Add element here", in canvas units */
+  onAddElementAt?: (position: { x: number; y: number }) => void
+  onEditElement?: (element: FloorElementDto) => void
+  onDeleteElement?: (element: FloorElementDto) => void
+  onRotateElement?: (element: FloorElementDto, rotation: number) => void
+  /** Filled with a getter for the visible area's centre, in canvas units */
+  viewportCenterRef?: React.RefObject<(() => { x: number; y: number }) | null>
   onUnassignGuest: (guestId: number) => void
   onEditGuest?: (guest: GuestDto) => void
   onEditTable: (table: WeddingTableDto) => void
@@ -51,6 +61,8 @@ interface SeatingCanvasProps {
 }
 
 const EMPTY_SELECTION: ReadonlySet<number> = new Set()
+const EMPTY_ELEMENTS: FloorElementDto[] = []
+const noop = () => {}
 // Pointer travel (px) below which a press on empty space counts as a click
 const CLICK_SLOP = 4
 
@@ -59,6 +71,12 @@ export function SeatingCanvas({
   zoom,
   onZoomChange,
   onAddTableAt,
+  elements = EMPTY_ELEMENTS,
+  onAddElementAt,
+  onEditElement = noop,
+  onDeleteElement = noop,
+  onRotateElement,
+  viewportCenterRef,
   onUnassignGuest,
   onEditGuest,
   onEditTable,
@@ -93,6 +111,18 @@ export function SeatingCanvas({
     el.scrollLeft = (el.scrollLeft + ax) * ratio - ax
     el.scrollTop = (el.scrollTop + ay) * ratio - ay
   }, [zoom])
+
+  useEffect(() => {
+    if (!viewportCenterRef) return
+    viewportCenterRef.current = () => {
+      const el = scrollRef.current
+      if (!el) return { x: 0, y: 0 }
+      return {
+        x: (el.scrollLeft + el.clientWidth / 2) / zoom,
+        y: (el.scrollTop + el.clientHeight / 2) / zoom,
+      }
+    }
+  }, [viewportCenterRef, zoom])
 
   // Ctrl/⌘ + wheel (and trackpad pinch) zooms around the cursor.
   // Needs a non-passive listener so the browser's page zoom can be prevented.
@@ -141,8 +171,11 @@ export function SeatingCanvas({
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     const el = scrollRef.current
     if (!el || e.pointerType !== "mouse" || e.button !== 0) return
-    // Super admins drag tables themselves — only pan from empty space
-    if (isSuperAdmin && (e.target as HTMLElement).closest("[data-seating-table]"))
+    // Super admins drag tables and elements themselves — only pan from empty space
+    if (
+      isSuperAdmin &&
+      (e.target as HTMLElement).closest("[data-seating-table], [data-seating-element]")
+    )
       return
     // Ignore clicks on the scrollbars
     const rect = el.getBoundingClientRect()
@@ -259,6 +292,16 @@ export function SeatingCanvas({
             transformOrigin: "0 0",
           }}
         >
+          {elements.map((element) => (
+            <DraggableFloorElement
+              key={element.id}
+              element={element}
+              isSuperAdmin={isSuperAdmin}
+              onEdit={onEditElement}
+              onDelete={onDeleteElement}
+              onRotate={onRotateElement}
+            />
+          ))}
           {tables.map((table) => (
             <DraggableTable
               key={table.id}
@@ -299,7 +342,7 @@ export function SeatingCanvas({
             />
           )}
         </div>
-        {tables.length === 0 && (
+        {tables.length === 0 && elements.length === 0 && (
           <div className="text-muted-foreground flex h-full items-center justify-center">
             <p className="text-sm">Click &quot;Add Table&quot; to get started</p>
           </div>
@@ -322,6 +365,12 @@ export function SeatingCanvas({
           <RiAddLine />
           Add table here
         </ContextMenuItem>
+        {onAddElementAt && (
+          <ContextMenuItem onClick={() => onAddElementAt(contextPoint.current)}>
+            <RiShapesLine />
+            Add element here
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition, useRef } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
@@ -11,11 +11,21 @@ import { GuestSidebar } from "./guest-sidebar"
 import { SeatingCanvas, clampZoom } from "./seating-canvas"
 import { EditTableDialog } from "./edit-table-dialog"
 import { CreateTableDialog } from "./create-table-dialog"
+import { ConfirmDeleteElementDialog, ElementDialog } from "./element-dialog"
+import { FloorElementShape } from "./floor-element"
 import {
   ConfirmTableActionDialog,
   type TableAction,
 } from "./confirm-table-action-dialog"
-import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
+import type {
+  FloorElementDto,
+  FloorElementInput,
+  GuestDto,
+  SeatingOverviewDto,
+  WeddingTableDto,
+} from "../types"
+import { centeredPosition } from "../lib/floor-element"
+import { usePositionSave } from "../lib/use-position-save"
 import { guestDisplayName, guestSubtitle, guestTableName, sortByParty } from "../lib/guest-name"
 import { GuestLabelDialog } from "./guest-label-dialog"
 import { guestMatchesSearch, tableMatchesSearch } from "../lib/table-search"
@@ -34,6 +44,10 @@ import {
   deleteTable,
   updateGuest,
   unassignGuest,
+  createElement,
+  updateElement,
+  updateElementPosition,
+  deleteElement,
 } from "../actions"
 
 interface SeatingClientProps {
@@ -51,6 +65,21 @@ export function SeatingClient({
   const [unassigned, setUnassigned] = useState<GuestDto[]>(
     initialData.unassignedGuests,
   )
+  // Non-table shapes on the chart (stage, speaker…)
+  const [elements, setElements] = useState<FloorElementDto[]>(initialData.elements ?? [])
+  // Add / edit element dialog. `session` changes on every opening so the form
+  // starts fresh; the rest stays while the dialog animates closed.
+  const [elementDialog, setElementDialog] = useState<{
+    open: boolean
+    session: number
+    element: FloorElementDto | null
+    at: { x: number; y: number } | null
+  }>({ open: false, session: 0, element: null, at: null })
+  const viewportCenterRef = useRef<(() => { x: number; y: number }) | null>(null)
+  const [deletingElement, setDeletingElement] = useState<{
+    element: FloorElementDto
+    open: boolean
+  } | null>(null)
   const [selectedGuestIds, setSelectedGuestIds] = useState<Set<number>>(new Set())
   const [editingTable, setEditingTable] = useState<WeddingTableDto | null>(null)
   // Guest whose real name is being set from a table on the chart
@@ -116,9 +145,11 @@ export function SeatingClient({
     setConfirmAction((prev) => (prev ? { ...prev, open: false } : prev))
   }
   const [, startTransition] = useTransition()
-  const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pendingPositions = useRef<Map<number, { x: number; y: number }>>(
-    new Map(),
+  // Debounced fire-and-forget saves: collect moves, flush after 400ms of inactivity
+  const queuePositionSave = usePositionSave(updateTablePosition, "Failed to save table position")
+  const queueElementPositionSave = usePositionSave(
+    updateElementPosition,
+    "Failed to save element position",
   )
 
   const totalGuests =
@@ -149,21 +180,6 @@ export function SeatingClient({
 
   function handleClearTableSelection() {
     setSelectedTableIds((prev) => (prev.size === 0 ? prev : new Set()))
-  }
-
-  /** Debounced fire-and-forget: collect moves, flush after 400ms of inactivity */
-  function queuePositionSave(moves: Map<number, { x: number; y: number }>) {
-    for (const [id, pos] of moves) pendingPositions.current.set(id, pos)
-    if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current)
-    positionSaveTimer.current = setTimeout(() => {
-      const entries = Array.from(pendingPositions.current.entries())
-      pendingPositions.current.clear()
-      for (const [id, pos] of entries) {
-        updateTablePosition(id, pos.x, pos.y).catch(() => {
-          toast.error("Failed to save table position")
-        })
-      }
-    }, 400)
   }
 
   // Align / distribute / grid the selected tables; selection stays so another
@@ -224,8 +240,23 @@ export function SeatingClient({
     if (!source) return
 
     const sourceData = source.data as
-      | { type: string; guest?: GuestDto; tableId?: number }
+      | { type: string; guest?: GuestDto; tableId?: number; elementId?: number }
       | undefined
+
+    if (sourceData?.type === "element-move" && sourceData.elementId) {
+      const elementId = sourceData.elementId
+      const element = elements.find((el) => el.id === elementId)
+      if (!element) return
+      const delta = transform as { x: number; y: number }
+      // Drag delta is in screen pixels — convert to canvas units
+      const x = Math.max(0, Math.round(element.positionX + delta.x / zoom))
+      const y = Math.max(0, Math.round(element.positionY + delta.y / zoom))
+      setElements((prev) =>
+        prev.map((el) => (el.id === elementId ? { ...el, positionX: x, positionY: y } : el)),
+      )
+      queueElementPositionSave(new Map([[elementId, { x, y }]]))
+      return
+    }
 
     if (sourceData?.type === "guest" && sourceData.guest) {
       if (!target) return
@@ -376,6 +407,62 @@ export function SeatingClient({
     })
   }
 
+  function openElementDialog(
+    element: FloorElementDto | null,
+    at: { x: number; y: number } | null = null,
+  ) {
+    setElementDialog((prev) => ({ open: true, session: prev.session + 1, element, at }))
+  }
+
+  function handleSubmitElement(data: FloorElementInput) {
+    const { element, at } = elementDialog
+    startTransition(async () => {
+      try {
+        if (element) {
+          const updated = await updateElement(element.id, data)
+          setElements((prev) => prev.map((el) => (el.id === element.id ? updated : el)))
+          toast.success("Element updated")
+        } else {
+          // Centred on the right-clicked point, or (toolbar button) on the
+          // middle of what is on screen
+          const center = at ?? viewportCenterRef.current?.()
+          const position = center ? centeredPosition(center, data.width, data.height) : {}
+          const created = await createElement({ ...data, ...position })
+          setElements((prev) => [...prev, created])
+          toast.success(`Added ${created.label}`)
+        }
+      } catch {
+        toast.error(element ? "Failed to update element" : "Failed to add element")
+      }
+    })
+  }
+
+  function handleRotateElement(element: FloorElementDto, rotation: number) {
+    const previous = element.rotation ?? 0
+    const setRotation = (value: number) =>
+      setElements((prev) =>
+        prev.map((el) => (el.id === element.id ? { ...el, rotation: value } : el)),
+      )
+    setRotation(rotation)
+    updateElement(element.id, { rotation }).catch(() => {
+      setRotation(previous)
+      toast.error("Failed to save rotation")
+    })
+  }
+
+  function handleDeleteElement(element: FloorElementDto) {
+    setElements((prev) => prev.filter((el) => el.id !== element.id))
+    startTransition(async () => {
+      try {
+        await deleteElement(element.id)
+        toast.success(`Deleted ${element.label}`)
+      } catch {
+        setElements((prev) => [...prev, element].sort((a, b) => a.id - b.id))
+        toast.error("Failed to delete element")
+      }
+    })
+  }
+
   async function handleSaveLabel(guest: GuestDto, label: string) {
     setSavingLabel(true)
     try {
@@ -495,6 +582,7 @@ export function SeatingClient({
           onZoomOut={() => setZoom((z) => clampZoom(z - 0.1))}
           onZoomReset={() => setZoom(1)}
           onCreateTable={handleCreateTable}
+          onAddElement={() => openElementDialog(null)}
           isSuperAdmin={isSuperAdmin}
           selectedTableCount={selectedTableIds.size}
           onArrange={handleArrange}
@@ -523,6 +611,12 @@ export function SeatingClient({
               zoom={zoom}
               onZoomChange={setZoom}
               onAddTableAt={setAddTableAt}
+              elements={elements}
+              viewportCenterRef={viewportCenterRef}
+              onAddElementAt={(at) => openElementDialog(null, at)}
+              onEditElement={openElementDialog}
+              onDeleteElement={(element) => setDeletingElement({ element, open: true })}
+              onRotateElement={handleRotateElement}
               onUnassignGuest={handleUnassignGuest}
               onEditGuest={setLabelGuest}
               onEditTable={setEditingTable}
@@ -566,6 +660,16 @@ export function SeatingClient({
                       {guestSubtitle(guest) && (
                         <div className="text-muted-foreground text-xs">{guestSubtitle(guest)}</div>
                       )}
+                    </div>
+                  )
+                }
+
+                if (data?.type === "element-move" && data.elementId) {
+                  const element = elements.find((el) => el.id === data.elementId)
+                  if (!element) return null
+                  return (
+                    <div style={{ zoom }} className="pointer-events-none cursor-grabbing">
+                      <FloorElementShape element={element} className="shadow-xl" />
                     </div>
                   )
                 }
@@ -638,6 +742,23 @@ export function SeatingClient({
             if (confirmAction.action === "delete") handleDeleteTable(id)
             else handleClearTable(id)
             closeTableAction()
+          }}
+        />
+        <ElementDialog
+          open={elementDialog.open}
+          session={elementDialog.session}
+          element={elementDialog.element}
+          onOpenChange={(open) => setElementDialog((prev) => ({ ...prev, open }))}
+          onSubmit={handleSubmitElement}
+        />
+        <ConfirmDeleteElementDialog
+          open={deletingElement?.open ?? false}
+          element={deletingElement?.element ?? null}
+          onCancel={() => setDeletingElement((prev) => (prev ? { ...prev, open: false } : prev))}
+          onConfirm={() => {
+            if (!deletingElement?.open) return
+            handleDeleteElement(deletingElement.element)
+            setDeletingElement((prev) => (prev ? { ...prev, open: false } : prev))
           }}
         />
         <GuestLabelDialog

@@ -23,7 +23,32 @@ export interface WeddingTableDto {
   guests: GuestDto[]
 }
 
+export type FloorElementShape = "circle" | "rectangle"
+
+/** Non-table shape on the chart (stage, speaker…): a label, no seats. */
+export interface FloorElementDto {
+  id: number
+  label: string
+  shape: FloorElementShape
+  positionX: number
+  positionY: number
+  width: number
+  height: number
+  /** Degrees clockwise, 0–359; rectangles only (missing from an older API) */
+  rotation?: number
+}
+
+export interface FloorElementInput {
+  label: string
+  shape: FloorElementShape
+  width: number
+  height: number
+  rotation: number
+}
+
 export interface SeatingOverviewDto {
   tables: WeddingTableDto[]
   unassignedGuests: GuestDto[]
+  /** Missing from an API older than the floor-elements release */
+  elements?: FloorElementDto[] | null
 }

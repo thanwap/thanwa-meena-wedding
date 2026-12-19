@@ -61,6 +61,64 @@ public class SeatingController : ControllerBase
         return deleted ? NoContent() : NotFound();
     }
 
+    public const int MaxElementLabelLength = 100;
+    public const double MinElementSize = 40;
+    public const double MaxElementSize = 2000;
+
+    /// <summary>Error message for bad element fields, or null. Null fields are not checked.</summary>
+    private static string? ValidateElement(string? label, string? shape, double? width, double? height, bool create, double? rotation = null)
+    {
+        if (rotation.HasValue && !double.IsFinite(rotation.Value)) return "Rotation must be a number.";
+        if (create || label is not null)
+        {
+            if (string.IsNullOrWhiteSpace(label)) return "Label is required.";
+            if (label.Trim().Length > MaxElementLabelLength)
+                return $"Label must be at most {MaxElementLabelLength} characters.";
+        }
+        if ((create || shape is not null) && shape is not ("circle" or "rectangle"))
+            return "Shape must be 'circle' or 'rectangle'.";
+        foreach (var size in new[] { width, height })
+        {
+            if (size.HasValue && (double.IsNaN(size.Value) || size < MinElementSize || size > MaxElementSize))
+                return $"Width and height must be between {MinElementSize} and {MaxElementSize}.";
+        }
+        return null;
+    }
+
+    [HttpPost("elements")]
+    public async Task<IActionResult> CreateElement([FromBody] FloorElementCreateRequest request)
+    {
+        var error = ValidateElement(request.Label, request.Shape, request.Width, request.Height, create: true, request.Rotation);
+        if (error is not null) return BadRequest(new { error });
+
+        var element = await _service.CreateElementAsync(request);
+        return CreatedAtAction(nameof(GetOverview), element);
+    }
+
+    [HttpPatch("elements/{id:int}")]
+    public async Task<IActionResult> UpdateElement(int id, [FromBody] FloorElementUpdateRequest request)
+    {
+        var error = ValidateElement(request.Label, request.Shape, request.Width, request.Height, create: false, request.Rotation);
+        if (error is not null) return BadRequest(new { error });
+
+        var element = await _service.UpdateElementAsync(id, request);
+        return element is null ? NotFound() : Ok(element);
+    }
+
+    [HttpPatch("elements/{id:int}/position")]
+    public async Task<IActionResult> UpdateElementPosition(int id, [FromBody] WeddingTablePositionRequest request)
+    {
+        var updated = await _service.UpdateElementPositionAsync(id, request);
+        return updated ? NoContent() : NotFound();
+    }
+
+    [HttpDelete("elements/{id:int}")]
+    public async Task<IActionResult> DeleteElement(int id)
+    {
+        var deleted = await _service.DeleteElementAsync(id);
+        return deleted ? NoContent() : NotFound();
+    }
+
     [HttpPost("guests/generate")]
     public async Task<IActionResult> GenerateGuests([FromBody] GuestGenerateRequest request)
     {

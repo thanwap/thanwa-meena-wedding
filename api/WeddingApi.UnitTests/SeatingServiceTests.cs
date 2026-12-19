@@ -601,4 +601,60 @@ public class SeatingServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RegenerateGuestsForRsvpAsync(rsvp.Id));
         Assert.Empty(db.Guests.Where(g => g.RsvpId == rsvp.Id));
     }
+
+    [Fact]
+    public async Task FloorElements_CreateUpdateMoveDelete_AndShowInOverview()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new SeatingService(db);
+
+        var created = await service.CreateElementAsync(
+            new FloorElementCreateRequest("  เวทีนักร้อง ", "rectangle", 400, 160, PositionX: -20, PositionY: 300));
+        Assert.Equal("เวทีนักร้อง", created.Label);
+        Assert.Equal(0, created.PositionX); // clamped onto the canvas
+        Assert.Equal(300, created.PositionY);
+
+        var updated = await service.UpdateElementAsync(created.Id,
+            new FloorElementUpdateRequest("ลำโพง", "circle", 120, null));
+        Assert.NotNull(updated);
+        Assert.Equal(("ลำโพง", "circle", 120d, 160d), (updated.Label, updated.Shape, updated.Width, updated.Height));
+
+        Assert.True(await service.UpdateElementPositionAsync(created.Id, new WeddingTablePositionRequest(50, 60)));
+        var overview = await service.GetOverviewAsync();
+        var element = Assert.Single(overview.Elements!);
+        Assert.Equal((50d, 60d), (element.PositionX, element.PositionY));
+        Assert.Empty(overview.Tables);
+
+        Assert.True(await service.DeleteElementAsync(created.Id));
+        Assert.False(await service.DeleteElementAsync(created.Id));
+        Assert.Null(await service.UpdateElementAsync(created.Id, new FloorElementUpdateRequest("x", null, null, null)));
+        Assert.Empty((await service.GetOverviewAsync()).Elements!);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(45.4, 45)]
+    [InlineData(-90, 270)]
+    [InlineData(450, 90)]
+    [InlineData(360, 0)]
+    public void NormalizeRotation_WrapsToWholeDegrees(double input, double expected) =>
+        Assert.Equal(expected, SeatingService.NormalizeRotation(input));
+
+    [Fact]
+    public async Task FloorElements_OnlyRectanglesRotate()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new SeatingService(db);
+
+        var stage = await service.CreateElementAsync(new FloorElementCreateRequest("Stage", "rectangle", 400, 160, Rotation: -90));
+        Assert.Equal(270, stage.Rotation);
+        var speaker = await service.CreateElementAsync(new FloorElementCreateRequest("Speaker", "circle", 120, 120, Rotation: 45));
+        Assert.Equal(0, speaker.Rotation);
+
+        var turned = await service.UpdateElementAsync(stage.Id, new FloorElementUpdateRequest(null, null, null, null, 30));
+        Assert.Equal(30, turned!.Rotation);
+        // Becoming a circle drops the rotation
+        var round = await service.UpdateElementAsync(stage.Id, new FloorElementUpdateRequest(null, "circle", null, null));
+        Assert.Equal(0, round!.Rotation);
+    }
 }
