@@ -52,6 +52,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpPost("admin")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> AdminCreate([FromBody] AdminRsvpCreateRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
@@ -103,6 +104,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpPatch("{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateStatus(int id, [FromBody] RsvpUpdateRequest request)
     {
         if (!ValidStatuses.Contains(request.Status))
@@ -113,6 +115,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpPatch("{id:int}/guest-count")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateGuestCount(int id, [FromBody] RsvpUpdateGuestCountRequest request)
     {
         if (request.GuestCount < 1 || request.GuestCount > 10)
@@ -130,6 +133,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpPatch("{id:int}/side")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateSide(int id, [FromBody] RsvpUpdateSideRequest request)
     {
         if (!RsvpSides.IsValid(request.Side))
@@ -140,6 +144,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpPost("batch-side")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> BatchUpdateSide([FromBody] BatchUpdateSideRequest request)
     {
         if (!RsvpSides.IsValid(request.Side))
@@ -152,6 +157,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _service.DeleteAsync(id);
@@ -159,6 +165,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpPost("batch-status")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> BatchUpdateStatus([FromBody] BatchUpdateStatusRequest request)
     {
         if (!ValidStatuses.Contains(request.Status))
@@ -171,6 +178,7 @@ public class RsvpController : ControllerBase
     }
 
     [HttpDelete("batch")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> BatchDelete([FromBody] BatchDeleteRequest request)
     {
         if (request.Ids is null || request.Ids.Count == 0)

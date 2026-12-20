@@ -63,6 +63,7 @@ public class GuestbookController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _service.DeleteAsync(id);

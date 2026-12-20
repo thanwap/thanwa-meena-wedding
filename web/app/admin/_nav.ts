@@ -52,6 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/admin/gifts",
         label: "Gifts",
         icon: RiGiftLine,
+        superAdminOnly: true,
       },
     ],
   },

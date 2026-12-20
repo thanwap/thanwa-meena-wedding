@@ -25,6 +25,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("tables")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> CreateTable([FromBody] WeddingTableCreateRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
@@ -41,6 +42,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPatch("tables/{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateTable(int id, [FromBody] WeddingTableUpdateRequest request)
     {
         var table = await _service.UpdateTableAsync(id, request);
@@ -48,6 +50,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPatch("tables/{id:int}/position")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateTablePosition(int id, [FromBody] WeddingTablePositionRequest request)
     {
         var updated = await _service.UpdateTablePositionAsync(id, request);
@@ -55,6 +58,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpDelete("tables/{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> DeleteTable(int id)
     {
         var deleted = await _service.DeleteTableAsync(id);
@@ -86,6 +90,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("elements")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> CreateElement([FromBody] FloorElementCreateRequest request)
     {
         var error = ValidateElement(request.Label, request.Shape, request.Width, request.Height, create: true, request.Rotation);
@@ -96,6 +101,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPatch("elements/{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateElement(int id, [FromBody] FloorElementUpdateRequest request)
     {
         var error = ValidateElement(request.Label, request.Shape, request.Width, request.Height, create: false, request.Rotation);
@@ -106,6 +112,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPatch("elements/{id:int}/position")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateElementPosition(int id, [FromBody] WeddingTablePositionRequest request)
     {
         var updated = await _service.UpdateElementPositionAsync(id, request);
@@ -113,6 +120,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpDelete("elements/{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> DeleteElement(int id)
     {
         var deleted = await _service.DeleteElementAsync(id);
@@ -120,6 +128,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("guests/generate")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> GenerateGuests([FromBody] GuestGenerateRequest request)
     {
         try
@@ -138,6 +147,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("guests/regenerate")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> RegenerateGuests([FromBody] GuestGenerateRequest request)
     {
         try
@@ -156,6 +166,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("guests/generate-all")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> GenerateAllGuests()
     {
         var guests = await _service.GenerateAllGuestsAsync();
@@ -185,6 +196,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("guests")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> AddGuest([FromBody] GuestCreateRequest request)
     {
         if (request.Label?.Trim().Length > SeatingService.MaxLabelLength)
@@ -205,6 +217,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpDelete("guests/{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> DeleteGuest(int id)
     {
         try
@@ -218,6 +231,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPost("guests/bulk-assign")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> BulkAssign([FromBody] GuestBulkAssignRequest request)
     {
         if (request.GuestIds is null || request.GuestIds.Count == 0)
@@ -238,6 +252,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPatch("guests/{id:int}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateGuest(int id, [FromBody] GuestUpdateRequest request)
     {
         if (request.Label?.Trim().Length > SeatingService.MaxLabelLength)
@@ -258,6 +273,7 @@ public class SeatingController : ControllerBase
     }
 
     [HttpPatch("guests/{id:int}/unassign")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UnassignGuest(int id)
     {
         var unassigned = await _service.UnassignGuestAsync(id);

@@ -1,6 +1,7 @@
 import { auth } from "@/auth"
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { isSuperAdminRoute, SUPER_ADMIN_ROLE } from "@/lib/admin-roles"
 
 export async function proxy(request: NextRequest) {
   const session = await auth()
@@ -13,8 +14,7 @@ export async function proxy(request: NextRequest) {
     )
   }
 
-  const isSuperAdminRoute = request.nextUrl.pathname.startsWith("/admin/users")
-  if (isSuperAdminRoute && session.role !== "super_admin") {
+  if (isSuperAdminRoute(request.nextUrl.pathname) && session.role !== SUPER_ADMIN_ROLE) {
     return NextResponse.redirect(new URL("/admin", request.url))
   }
 

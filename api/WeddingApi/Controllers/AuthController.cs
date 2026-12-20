@@ -39,7 +39,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpGet("users")]
-    [Authorize]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> ListUsers()
     {
         var users = await _service.ListUsersAsync();

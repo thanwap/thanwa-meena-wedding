@@ -31,6 +31,7 @@ public class PreweddingPhotosController : ControllerBase
     // ── Admin ──────────────────────────────────────────────────────────────────
 
     [HttpPost]
+    [Authorize(Roles = "super_admin")]
     [RequestSizeLimit(MaxFileBytes + 64 * 1024)]
     public async Task<IActionResult> Upload([FromForm] PreweddingPhotoUploadForm form, CancellationToken ct)
     {
@@ -56,6 +57,7 @@ public class PreweddingPhotosController : ControllerBase
     }
 
     [HttpPatch("{id:guid}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Update(Guid id, [FromBody] PreweddingPhotoUpdateRequest request)
     {
         if (request.Title?.Length > MaxTextLength || request.Caption?.Length > MaxTextLength)
@@ -73,6 +75,7 @@ public class PreweddingPhotosController : ControllerBase
     }
 
     [HttpPut("order")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Reorder([FromBody] PreweddingPhotoOrderRequest request)
     {
         if (request.Ids is null || request.Ids.Count == 0)
@@ -83,6 +86,7 @@ public class PreweddingPhotosController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> Delete(Guid id)
     {
         var deleted = await _service.DeleteAsync(id);

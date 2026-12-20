@@ -13,6 +13,8 @@ namespace WeddingApi.IntegrationTests;
 /// </summary>
 public class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    public const string RoleHeader = "X-Test-Role";
+
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
@@ -20,7 +22,15 @@ public class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var claims = new[] { new Claim(ClaimTypes.Name, "testuser@example.com") };
+        // Defaults to super_admin; send "X-Test-Role: viewer" to act as a read-only admin.
+        var role = Request.Headers.TryGetValue(RoleHeader, out var r) && !string.IsNullOrEmpty(r)
+            ? r.ToString()
+            : "super_admin";
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.Name, "testuser@example.com"),
+            new Claim(ClaimTypes.Role, role),
+        };
         var identity = new ClaimsIdentity(claims, "Test");
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, "Test");

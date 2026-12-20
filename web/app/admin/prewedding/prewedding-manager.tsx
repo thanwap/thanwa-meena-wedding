@@ -60,7 +60,13 @@ const STATUS_LABEL: Record<UploadStatus, string> = {
   error: "Failed",
 }
 
-export function PreweddingManager({ initialPhotos }: { initialPhotos: PreweddingPhoto[] }) {
+export function PreweddingManager({
+  initialPhotos,
+  isSuperAdmin = false,
+}: {
+  initialPhotos: PreweddingPhoto[]
+  isSuperAdmin?: boolean
+}) {
   const [photos, setPhotos] = useState(initialPhotos)
   const [queue, setQueue] = useState<UploadItem[]>([])
   const [dragOver, setDragOver] = useState(false)
@@ -157,78 +163,87 @@ export function PreweddingManager({ initialPhotos }: { initialPhotos: Prewedding
         title="Pre-wedding Gallery"
         subtitle={`${photos.length} ${photos.length === 1 ? "photo" : "photos"} · shown on the landing page in this order`}
       >
-        <Button onClick={() => inputRef.current?.click()}>
-          <RiUploadCloud2Line className="size-4" />
-          Upload photos
-        </Button>
+        {isSuperAdmin && (
+          <Button onClick={() => inputRef.current?.click()}>
+            <RiUploadCloud2Line className="size-4" />
+            Upload photos
+          </Button>
+        )}
       </PageHeader>
 
-      <input
-        ref={inputRef}
-        type="file"
-        accept={ACCEPT_ATTR}
-        multiple
-        hidden
-        onChange={(e) => {
-          if (e.target.files) addFiles(e.target.files)
-          e.target.value = ""
-        }}
-      />
+      {isSuperAdmin && (
+        <>
+          <input
+            ref={inputRef}
+            type="file"
+            accept={ACCEPT_ATTR}
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files)
+              e.target.value = ""
+            }}
+          />
 
-      {/* Drop zone */}
-      <Card
-        className={`mb-6 border-2 border-dashed transition-colors ${dragOver ? "border-primary bg-muted/50" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDragOver(false)
-          addFiles(e.dataTransfer.files)
-        }}
-      >
-        <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
-          <RiUploadCloud2Line className="size-8 text-muted-foreground" />
-          <p className="text-sm font-medium">Drop JPG or PNG photos here</p>
-          <p className="text-xs text-muted-foreground">
-            Converted to WebP automatically (full 2400px + thumbnail 900px), EXIF/GPS removed
-          </p>
-        </CardContent>
-      </Card>
+          {/* Drop zone */}
+          <Card
+            className={`mb-6 border-2 border-dashed transition-colors ${dragOver ? "border-primary bg-muted/50" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragOver(false)
+              addFiles(e.dataTransfer.files)
+            }}
+          >
+            <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
+              <RiUploadCloud2Line className="size-8 text-muted-foreground" />
+              <p className="text-sm font-medium">Drop JPG or PNG photos here</p>
+              <p className="text-xs text-muted-foreground">
+                Converted to WebP automatically (full 2400px + thumbnail 900px), EXIF/GPS removed
+              </p>
+            </CardContent>
+          </Card>
 
-      {/* Upload queue */}
-      {queue.length > 0 && (
-        <Card className="mb-6">
-          <CardContent className="divide-y py-0">
-            {queue.map((item) => (
-              <div key={item.key} className="flex items-center gap-3 py-2.5 text-sm">
-                <StatusIcon status={item.status} />
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                <span className={item.status === "error" ? "text-destructive text-xs" : "text-muted-foreground text-xs"}>
-                  {item.status === "error" ? item.error : STATUS_LABEL[item.status]}
-                </span>
-              </div>
-            ))}
-          </CardContent>
-          {!busy && (
-            <div className="flex justify-end px-4 pb-3">
-              <Button variant="ghost" size="sm" onClick={() => setQueue([])}>
-                Clear
-              </Button>
-            </div>
+          {/* Upload queue */}
+          {queue.length > 0 && (
+            <Card className="mb-6">
+              <CardContent className="divide-y py-0">
+                {queue.map((item) => (
+                  <div key={item.key} className="flex items-center gap-3 py-2.5 text-sm">
+                    <StatusIcon status={item.status} />
+                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                    <span className={item.status === "error" ? "text-destructive text-xs" : "text-muted-foreground text-xs"}>
+                      {item.status === "error" ? item.error : STATUS_LABEL[item.status]}
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+              {!busy && (
+                <div className="flex justify-end px-4 pb-3">
+                  <Button variant="ghost" size="sm" onClick={() => setQueue([])}>
+                    Clear
+                  </Button>
+                </div>
+              )}
+            </Card>
           )}
-        </Card>
+        </>
       )}
 
       {/* Sortable grid */}
       {photos.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
-          No photos yet — the Pre-wedding section is hidden on the landing page until you upload some.
+          No photos yet — the Pre-wedding section is hidden on the landing page until{" "}
+          {isSuperAdmin ? "you upload some" : "a super admin uploads some"}.
         </p>
       ) : (
         <>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Drag to reorder. #1 is the hero shot. Tiles set to auto are sized from the photo&apos;s shape (portraits get tall tiles).
-          </p>
+          {isSuperAdmin && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              Drag to reorder. #1 is the hero shot. Tiles set to auto are sized from the photo&apos;s shape (portraits get tall tiles).
+            </p>
+          )}
           <DragDropProvider
             onDragEnd={(event) => {
               if (event.canceled) return
@@ -242,6 +257,7 @@ export function PreweddingManager({ initialPhotos }: { initialPhotos: Prewedding
                   key={photo.id}
                   photo={photo}
                   index={index}
+                  isSuperAdmin={isSuperAdmin}
                   onEdit={() => setEditing(photo)}
                   onDelete={() => setDeleting(photo)}
                 />
@@ -295,15 +311,17 @@ function StatusIcon({ status }: { status: UploadStatus }) {
 function SortablePhoto({
   photo,
   index,
+  isSuperAdmin,
   onEdit,
   onDelete,
 }: {
   photo: PreweddingPhoto
   index: number
+  isSuperAdmin: boolean
   onEdit: () => void
   onDelete: () => void
 }) {
-  const { ref, handleRef, isDragging } = useSortable({ id: photo.id, index })
+  const { ref, handleRef, isDragging } = useSortable({ id: photo.id, index, disabled: !isSuperAdmin })
 
   return (
     <Card ref={ref} className={`gap-0 overflow-hidden py-0 ${isDragging ? "opacity-60 ring-2 ring-primary" : ""}`}>
@@ -311,14 +329,16 @@ function SortablePhoto({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={photo.thumbUrl} alt={photo.title ?? ""} loading="lazy" className="size-full object-cover" />
         <Badge variant="secondary" className="absolute top-2 left-2">#{index + 1}</Badge>
-        <button
-          ref={handleRef}
-          type="button"
-          aria-label="Drag to reorder"
-          className="absolute top-2 right-2 grid size-8 cursor-grab place-items-center rounded-md bg-background/80 active:cursor-grabbing"
-        >
-          <RiDraggable className="size-4" />
-        </button>
+        {isSuperAdmin && (
+          <button
+            ref={handleRef}
+            type="button"
+            aria-label="Drag to reorder"
+            className="absolute top-2 right-2 grid size-8 cursor-grab place-items-center rounded-md bg-background/80 active:cursor-grabbing"
+          >
+            <RiDraggable className="size-4" />
+          </button>
+        )}
       </div>
       <div className="flex items-center gap-2 p-2">
         <div className="min-w-0 flex-1">
@@ -327,12 +347,16 @@ function SortablePhoto({
             {photo.tileSize ?? "auto"} · {photo.width}×{photo.height}
           </p>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Edit" onClick={onEdit}>
-          <RiPencilLine className="size-4" />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Delete" onClick={onDelete}>
-          <RiDeleteBinLine className="size-4" />
-        </Button>
+        {isSuperAdmin && (
+          <>
+            <Button variant="ghost" size="icon" aria-label="Edit" onClick={onEdit}>
+              <RiPencilLine className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Delete" onClick={onDelete}>
+              <RiDeleteBinLine className="size-4" />
+            </Button>
+          </>
+        )}
       </div>
     </Card>
   )

@@ -174,8 +174,13 @@ public class RsvpApiTests : IClassFixture<CustomWebApplicationFactory>
         var colors = await _client.GetFromJsonAsync<SideColorsDto>("/api/settings/side-colors");
         Assert.Matches("^#[0-9a-f]{6}$", colors!.Groom);
 
-        // The test user has no role, so the super-admin-only PUT is refused.
-        var put = await _client.PutAsJsonAsync("/api/settings/side-colors", new SideColorsDto("#ffffff", "#000000"));
+        // A viewer is refused the super-admin-only PUT.
+        var req = new HttpRequestMessage(HttpMethod.Put, "/api/settings/side-colors")
+        {
+            Content = JsonContent.Create(new SideColorsDto("#ffffff", "#000000")),
+        };
+        req.Headers.Add(TestAuthHandler.RoleHeader, "viewer");
+        var put = await _client.SendAsync(req);
         Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
     }
 

@@ -8,7 +8,7 @@ namespace WeddingApi.Controllers;
 
 [ApiController]
 [Route("api/gift-notices")]
-[Authorize]
+[Authorize(Roles = "super_admin")]
 public class GiftNoticesController : ControllerBase
 {
     /// <summary>The browser sends ~200 KB; this only stops someone posting junk.</summary>

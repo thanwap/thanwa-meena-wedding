@@ -125,6 +125,7 @@ public class PhotosController : ControllerBase
     }
 
     [HttpDelete("admin/bulk")]
+    [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> AdminBulkDelete([FromBody] AdminBulkDeleteRequest request)
     {
         if (request.Ids is null || request.Ids.Count == 0)
