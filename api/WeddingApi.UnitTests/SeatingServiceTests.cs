@@ -44,10 +44,10 @@ public class SeatingServiceTests
         return rsvp;
     }
 
-    private static WeddingTable AddTable(AppDbContext db, int capacity)
+    private static WeddingTable AddTable(AppDbContext db, int capacity, string name = "T")
     {
         var now = DateTime.UtcNow;
-        var table = new WeddingTable { Name = "T", Capacity = capacity, CreatedAt = now, UpdatedAt = now };
+        var table = new WeddingTable { Name = name, Capacity = capacity, CreatedAt = now, UpdatedAt = now };
         db.WeddingTables.Add(table);
         return table;
     }
@@ -281,6 +281,44 @@ public class SeatingServiceTests
         var names = (await service.SearchGuestsAsync("joy")).Select(r => r.GuestName);
 
         Assert.Equal(["Joy A", "Joy A (1)", "Joy B", "Joy B (1)"], names);
+    }
+
+    [Theory]
+    [InlineData("5", "5.  เพื่อนพ่อ 2")]           // not 15, nor "… 5"
+    [InlineData("โต๊ะ 5", "5.  เพื่อนพ่อ 2")]
+    [InlineData("5. เพื่อนพ่อ2", "5.  เพื่อนพ่อ 2")] // spaces don't matter
+    [InlineData("kmitl", "29. KMITL 1")]
+    [InlineData("ไทยเบฟ", "10. ไทยเบฟ 5", "15. ไทยเบฟ 3")]
+    [InlineData("99")]
+    [InlineData("โต๊ะ")]
+    public async Task SearchGuestsAsync_FindsTablesByNumberOrName(string query, params string[] expected)
+    {
+        using var db = CreateInMemoryDb();
+        foreach (var name in new[] { "15. ไทยเบฟ 3", "29. KMITL 1", "10. ไทยเบฟ 5", "5.  เพื่อนพ่อ 2" })
+            AddTable(db, capacity: 8, name);
+        await db.SaveChangesAsync();
+        // The "(5)" companion must not come up when looking for table 5
+        AddRsvp(db, "Joy", guests: 6, tableId: db.WeddingTables.Single(t => t.Name == "5.  เพื่อนพ่อ 2").Id);
+        await db.SaveChangesAsync();
+
+        var results = await new SeatingService(db).SearchGuestsAsync(query);
+
+        Assert.All(results, r => Assert.Null(r.GuestName));
+        Assert.Equal(expected, results.Select(r => r.Table!.TableName));
+        Assert.All(results, r => Assert.Equal(r.Table!.TableName.StartsWith("5.") ? 6 : 0, r.Table.Guests.Count));
+    }
+
+    [Fact]
+    public async Task SearchGuestsAsync_ListsGuestsBeforeTables()
+    {
+        using var db = CreateInMemoryDb();
+        AddTable(db, capacity: 8, "23. บ้านพี่เอก");
+        AddRsvp(db, "เอก", guests: 1, tableId: null);
+        await db.SaveChangesAsync();
+
+        var results = await new SeatingService(db).SearchGuestsAsync("เอก");
+
+        Assert.Equal(["เอก", null], results.Select(r => r.GuestName));
     }
 
     // ── Paged list ───────────────────────────────────────────────────────────

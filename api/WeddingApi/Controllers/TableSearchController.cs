@@ -19,10 +19,12 @@ public class TableSearchController : ControllerBase
     [GuestRateLimit("table-search")]
     public async Task<IActionResult> Search([FromQuery] string? name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length < 2)
+        // A single digit is a whole table number
+        var query = name?.Trim() ?? "";
+        if (query.Length < 2 && !query.Any(char.IsAsciiDigit))
             return BadRequest(new { error = "กรุณาพิมพ์ชื่ออย่างน้อย 2 ตัวอักษร" });
 
-        var results = await _service.SearchGuestsAsync(name);
+        var results = await _service.SearchGuestsAsync(query);
         return Ok(results);
     }
 }

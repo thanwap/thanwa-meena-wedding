@@ -393,7 +393,11 @@ public class SeatingService : ISeatingService
             return [];
 
         var q = trimmed.ToLower();
+        var tables = await FindTablesAsync(q);
+        // A number asks for that table; it would also match every "… (ผู้ติดตามคนที่ 1)"
+        var isTableNumber = TableNumber(TableKey(q)) == TableKey(q);
         var matches = await LiveGuests()
+            .Where(g => !isTableNumber)
             .Where(g => g.Name.ToLower().Contains(q) || (g.Label != null && g.Label.ToLower().Contains(q)))
             .OrderBy(g => g.RsvpId)
             .ThenBy(g => g.SortOrder)
@@ -407,7 +411,8 @@ public class SeatingService : ISeatingService
             })
             .ToListAsync();
 
-        var tableIds = matches.Where(m => m.TableId != null).Select(m => m.TableId).Distinct().ToList();
+        var tableIds = matches.Where(m => m.TableId != null).Select(m => m.TableId)
+            .Concat(tables.Select(t => (int?)t.Id)).Distinct().ToList();
         var seated = await LiveGuests()
             .Where(g => tableIds.Contains(g.TableId))
             .OrderBy(g => g.RsvpId)
@@ -421,8 +426,39 @@ public class SeatingService : ISeatingService
             m.TableName is null
                 ? null
                 : new TableSearchResultDto(m.TableName, tableMates[m.TableId].ToList(), m.ZoneName, m.ZoneDirections)
-        )).ToList();
+        )).Concat(tables.Select(t => new GuestSearchResponseDto(
+            null,
+            new TableSearchResultDto(t.Name, tableMates[t.Id].ToList(), t.Zone?.Name, t.Zone?.Directions)
+        ))).ToList();
     }
+
+    /// <summary>
+    /// Tables whose name contains the query, or whose leading number is the query
+    /// ("5" finds "5. เพื่อนพ่อเจ้าบ่าว 2", not "15. …"), in number order.
+    /// </summary>
+    private async Task<List<WeddingTable>> FindTablesAsync(string query)
+    {
+        var key = TableKey(query);
+        if (key.Length == 0) return [];
+
+        var isNumber = TableNumber(key) == key;
+        var tables = await _db.WeddingTables.AsNoTracking().Include(t => t.Zone).ToListAsync();
+        return tables
+            .Where(t => isNumber ? TableNumber(TableKey(t.Name)) == key : TableKey(t.Name).Contains(key))
+            .OrderBy(t => int.TryParse(TableNumber(TableKey(t.Name)), out var n) ? n : int.MaxValue)
+            .ThenBy(t => t.Name)
+            .ToList();
+    }
+
+    /// <summary>Lower case, without spaces (typed unevenly in table names) or a leading "โต๊ะ".</summary>
+    private static string TableKey(string text)
+    {
+        var key = string.Concat(text.ToLower().Where(c => !char.IsWhiteSpace(c)));
+        return key.StartsWith("โต๊ะ", StringComparison.Ordinal) ? key["โต๊ะ".Length..] : key;
+    }
+
+    private static string TableNumber(string key) =>
+        string.Concat(key.TakeWhile(char.IsAsciiDigit));
 
     /// <summary>
     /// Guests whose RSVP is not soft-deleted. The explicit Any() keeps ghosts out even where the

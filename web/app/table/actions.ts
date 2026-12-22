@@ -1,6 +1,7 @@
 "use server"
 
 import { apiFetch } from "@/lib/api"
+import { canSearchTable } from "@/lib/table-query"
 
 interface TableSearchResult {
   tableName: string
@@ -10,7 +11,8 @@ interface TableSearchResult {
 }
 
 interface GuestSearchResult {
-  guestName: string
+  /** null when the search matched the table itself */
+  guestName: string | null
   table: TableSearchResult | null
 }
 
@@ -18,8 +20,8 @@ export async function searchTable(
   name: string,
 ): Promise<{ results: GuestSearchResult[] } | { error: string }> {
   const trimmed = name.trim()
-  if (trimmed.length < 2) {
-    return { error: "กรุณาพิมพ์ชื่ออย่างน้อย 2 ตัวอักษร" }
+  if (!canSearchTable(trimmed)) {
+    return { error: "กรุณาพิมพ์อย่างน้อย 2 ตัวอักษร หรือเลขโต๊ะ" }
   }
 
   try {

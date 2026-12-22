@@ -4,7 +4,7 @@ import { TableSearch } from "./table-search"
 
 export const metadata: Metadata = {
   title: "ค้นหาโต๊ะ — Meena & Thanwa",
-  description: "ค้นหาชื่อแขกเพื่อดูโต๊ะและโซนที่นั่งในงานแต่งงาน",
+  description: "ค้นหาชื่อแขกหรือชื่อโต๊ะ เพื่อดูโต๊ะและโซนที่นั่งในงานแต่งงาน",
 }
 
 function Diamond() {
@@ -79,7 +79,7 @@ export default function TablePage() {
             className="mt-1 font-[family-name:var(--font-thai)] text-base"
             style={{ color: "var(--c-muted)" }}
           >
-            พิมพ์ชื่อแขกเพื่อดูโต๊ะและโซนที่นั่ง
+            พิมพ์ชื่อแขก หรือชื่อ/เลขโต๊ะ เพื่อดูโต๊ะและโซนที่นั่ง
           </p>
         </div>
 

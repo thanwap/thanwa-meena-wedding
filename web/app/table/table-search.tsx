@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useTransition } from "react"
+import { canSearchTable } from "@/lib/table-query"
 import { zoneTitle } from "@/lib/zone"
 import { searchTable } from "./actions"
 
@@ -12,7 +13,8 @@ interface TableSearchResult {
 }
 
 interface GuestSearchResult {
-  guestName: string
+  /** null when the search matched the table itself */
+  guestName: string | null
   table: TableSearchResult | null
 }
 
@@ -26,9 +28,9 @@ function groupByTable(results: GuestSearchResult[]): ResultCard[] {
   const cards = new Map<string, ResultCard>()
   for (const { guestName, table } of results) {
     const key = JSON.stringify(table)
-    const card = cards.get(key)
-    if (card) card.names.push(guestName)
-    else cards.set(key, { names: [guestName], table })
+    const card = cards.get(key) ?? { names: [], table }
+    if (guestName) card.names.push(guestName)
+    cards.set(key, card)
   }
   return [...cards.values()]
 }
@@ -50,7 +52,7 @@ export function TableSearch() {
 
   useEffect(() => {
     const q = query.trim()
-    if (q.length < 2) return
+    if (!canSearchTable(q)) return
     // Set once the query changes, so a slow answer never replaces newer content
     let stale = false
     const timer = setTimeout(() => {
@@ -95,18 +97,18 @@ export function TableSearch() {
           onChange={(e) => {
             const val = e.target.value
             setQuery(val)
-            if (val.trim().length < 2) {
+            if (!canSearchTable(val)) {
               setResults(null)
               setHasSearched(false)
               setError(null)
             }
           }}
-          placeholder="พิมพ์ชื่อ..."
+          placeholder="พิมพ์ชื่อแขก หรือชื่อ/เลขโต๊ะ..."
           className="rsvp-input w-full"
           autoComplete="off"
           autoFocus
         />
-        {isPending && query.trim().length >= 2 && (
+        {isPending && canSearchTable(query) && (
           <span
             className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-[family-name:var(--font-thai)] text-[13px] tracking-[0.02em]"
             style={{ color: "var(--c-muted)" }}
@@ -132,7 +134,7 @@ export function TableSearch() {
           className="mt-6 space-y-1 text-center font-[family-name:var(--font-thai)] text-base"
           style={{ color: "var(--c-muted)" }}
         >
-          <p style={{ color: "var(--c-ink)" }}>ไม่พบชื่อนี้</p>
+          <p style={{ color: "var(--c-ink)" }}>ไม่พบชื่อหรือโต๊ะนี้</p>
           <p>ลองค้นด้วยชื่อเล่น หรือชื่อคนที่ลงทะเบียนให้</p>
           <p>ถ้ายังไม่พบ กรุณาติดต่อผู้ดูแลโต๊ะ</p>
         </div>
@@ -151,18 +153,20 @@ export function TableSearch() {
               }}
             >
               {/* Matching guests */}
-              <p
-                className="font-[family-name:var(--font-thai)] text-base font-normal"
-                style={{ color: "var(--c-ink)" }}
-              >
-                {result.names.join(", ")}
-              </p>
+              {result.names.length > 0 && (
+                <p
+                  className="mb-3 font-[family-name:var(--font-thai)] text-base font-normal"
+                  style={{ color: "var(--c-ink)" }}
+                >
+                  {result.names.join(", ")}
+                </p>
+              )}
 
               {result.table ? (
                 <>
                   {/* Table name */}
                   <p
-                    className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold"
+                    className="font-[family-name:var(--font-display)] text-2xl font-bold"
                     style={{ color: "var(--c-blush-deep)" }}
                   >
                     {tableTitle(result.table.tableName)}
@@ -192,7 +196,7 @@ export function TableSearch() {
                     className="mb-2 font-[family-name:var(--font-thai)] text-[13px] tracking-[0.02em]"
                     style={{ color: "var(--c-muted)" }}
                   >
-                    ผู้ร่วมโต๊ะ
+                    {result.table.guests.length > 0 ? "ผู้ร่วมโต๊ะ" : "ยังไม่มีแขกโต๊ะนี้"}
                   </p>
                   <ul className="space-y-1">
                     {result.table.guests.map((name, j) => (
@@ -213,7 +217,7 @@ export function TableSearch() {
                 </>
               ) : (
                 <p
-                  className="mt-2 font-[family-name:var(--font-thai)] text-base"
+                  className="-mt-1 font-[family-name:var(--font-thai)] text-base"
                   style={{ color: "var(--c-muted)" }}
                 >
                   ยังไม่ได้จัดโต๊ะ กรุณาติดต่อผู้ดูแลโต๊ะ

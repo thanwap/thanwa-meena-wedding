@@ -83,7 +83,18 @@ public class SeatingGuestsApiTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(table.Name, hits![0].Table!.TableName);
         Assert.Equal([guests[0].Name, guests[1].Name, mates[0].Name], hits[0].Table!.Guests);
         Assert.Null(hits[2].Table);
+
+        var byTable = await _client.GetFromJsonAsync<List<GuestSearchResponseDto>>($"/api/table/search?name=find%20table%20{tag}");
+        var tableHit = Assert.Single(byTable!);
+        Assert.Null(tableHit.GuestName);
+        Assert.Equal(hits[0].Table!.Guests, tableHit.Table!.Guests);
     }
+
+    [Theory]
+    [InlineData("5", HttpStatusCode.OK)]
+    [InlineData("a", HttpStatusCode.BadRequest)]
+    public async Task TableSearch_AcceptsASingleDigitOnly(string name, HttpStatusCode expected) =>
+        Assert.Equal(expected, (await _client.GetAsync($"/api/table/search?name={name}")).StatusCode);
 
     [Fact]
     public async Task Parties_ListsAttendingRsvps_WithSize()

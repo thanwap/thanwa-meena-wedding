@@ -72,6 +72,31 @@ describe("TableSearch", () => {
     expect(screen.getByText("ยังไม่ได้จัดโต๊ะ กรุณาติดต่อผู้ดูแลโต๊ะ")).toBeInTheDocument()
   })
 
+  it("searches a single digit as a table number, but not a single letter", async () => {
+    mockSearch.mockResolvedValue({ results: [{ guestName: null, table: { tableName: "5. เพื่อนพ่อ", guests } }] })
+    render(<TableSearch />)
+    await type("ก")
+    expect(mockSearch).not.toHaveBeenCalled()
+    await type("5")
+    expect(screen.getByText("โต๊ะ 5. เพื่อนพ่อ")).toBeInTheDocument()
+    expect(screen.getByText("สมชาย")).toBeInTheDocument()
+  })
+
+  it("shows one card when both a guest and their table match", async () => {
+    mockSearch.mockResolvedValue({ results: [hit("จอย"), { ...hit(""), guestName: null }] })
+    render(<TableSearch />)
+    await type("จอย")
+    expect(screen.getAllByText("โต๊ะ 5")).toHaveLength(1)
+    expect(screen.getByText("● จอย")).toBeInTheDocument()
+  })
+
+  it("says so when a table has nobody yet", async () => {
+    mockSearch.mockResolvedValue({ results: [{ guestName: null, table: { tableName: "16. เสริม 1", guests: [] } }] })
+    render(<TableSearch />)
+    await type("เสริม")
+    expect(screen.getByText("ยังไม่มีแขกโต๊ะนี้")).toBeInTheDocument()
+  })
+
   it("shows an error instead of crashing when the request itself fails", async () => {
     mockSearch.mockRejectedValue(new TypeError("Failed to fetch"))
     render(<TableSearch />)

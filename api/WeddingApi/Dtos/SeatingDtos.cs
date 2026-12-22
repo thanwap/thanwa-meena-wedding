@@ -126,6 +126,7 @@ public record TableSearchResultDto(
     string? ZoneName = null,
     string? ZoneDirections = null);
 
+/// <summary>GuestName is null when the search matched the table itself, not a guest.</summary>
 public record GuestSearchResponseDto(
-    string GuestName,
+    string? GuestName,
     TableSearchResultDto? Table);
