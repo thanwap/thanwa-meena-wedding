@@ -51,6 +51,27 @@ describe("TableSearch", () => {
     expect(screen.getByText("โต๊ะเพื่อนเจ้าสาว")).toBeInTheDocument()
   })
 
+  it("shows the table's zone and how to get there", async () => {
+    mockSearch.mockResolvedValue({
+      results: [{ guestName: "สมชาย", table: { tableName: "5", guests, zoneName: "A", zoneDirections: "ซ้ายมือของเวที" } }],
+    })
+    render(<TableSearch />)
+    await type("สมชาย")
+    expect(screen.getByText("โต๊ะ 5 · โซน A")).toBeInTheDocument()
+    expect(screen.getByText("ซ้ายมือของเวที")).toBeInTheDocument()
+  })
+
+  it("says who to ask when nobody matches or the guest has no table", async () => {
+    mockSearch.mockResolvedValueOnce({ results: [] })
+    render(<TableSearch />)
+    await type("ไม่มีคนนี้")
+    expect(screen.getByText(/ชื่อคนที่ลงทะเบียนให้/)).toBeInTheDocument()
+    expect(screen.getByText(/ติดต่อผู้ดูแลโต๊ะ/)).toBeInTheDocument()
+    mockSearch.mockResolvedValueOnce({ results: [{ guestName: "สมชาย", table: null }] })
+    await type("สมชาย")
+    expect(screen.getByText("ยังไม่ได้จัดโต๊ะ กรุณาติดต่อผู้ดูแลโต๊ะ")).toBeInTheDocument()
+  })
+
   it("shows an error instead of crashing when the request itself fails", async () => {
     mockSearch.mockRejectedValue(new TypeError("Failed to fetch"))
     render(<TableSearch />)

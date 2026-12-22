@@ -17,19 +17,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { NO_ZONE_LABEL } from "@/lib/zone"
+import type { ZoneDto } from "../../zones/types"
 import type { WeddingTableDto } from "../types"
 
 interface EditTableDialogProps {
   table: WeddingTableDto | null
+  zones: ZoneDto[]
   onClose: () => void
   onUpdateTable: (
     id: number,
-    data: { name?: string; capacity?: number; shape?: string },
+    data: { name?: string; capacity?: number; shape?: string; zoneId?: number },
   ) => void
 }
 
 export function EditTableDialog({
   table,
+  zones,
   onClose,
   onUpdateTable,
 }: EditTableDialogProps) {
@@ -43,6 +47,7 @@ export function EditTableDialog({
           <EditTableForm
             key={table.id}
             table={table}
+            zones={zones}
             onSubmit={(data) => {
               onUpdateTable(table.id, data)
               onClose()
@@ -56,19 +61,27 @@ export function EditTableDialog({
 
 function EditTableForm({
   table,
+  zones,
   onSubmit,
 }: {
   table: WeddingTableDto
-  onSubmit: (data: { name: string; capacity: number; shape: string }) => void
+  zones: ZoneDto[]
+  onSubmit: (data: { name: string; capacity: number; shape: string; zoneId: number }) => void
 }) {
   const [name, setName] = useState(table.name)
   const [capacity, setCapacity] = useState(String(table.capacity))
   const [shape, setShape] = useState(table.shape)
+  // "0" = no zone, as the API expects
+  const [zoneId, setZoneId] = useState(String(table.zoneId ?? 0))
+  const zoneOptions: [string, string][] = [
+    ["0", NO_ZONE_LABEL],
+    ...zones.map((z): [string, string] => [String(z.id), z.name]),
+  ]
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) return
-    onSubmit({ name: name.trim(), capacity: Number(capacity), shape })
+    onSubmit({ name: name.trim(), capacity: Number(capacity), shape, zoneId: Number(zoneId) })
   }
 
   return (
@@ -102,6 +115,25 @@ function EditTableForm({
           <SelectContent>
             <SelectItem value="circle">Circle</SelectItem>
             <SelectItem value="rectangle">Rectangle (Head Table)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label>Zone</Label>
+        <Select
+          items={Object.fromEntries(zoneOptions)}
+          value={zoneId}
+          onValueChange={(v) => v && setZoneId(v)}
+        >
+          <SelectTrigger className="w-full" aria-label="Zone">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {zoneOptions.map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

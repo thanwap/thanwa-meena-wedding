@@ -5,6 +5,8 @@ import { apiFetch } from "@/lib/api"
 interface TableSearchResult {
   tableName: string
   guests: string[]
+  zoneName?: string | null
+  zoneDirections?: string | null
 }
 
 interface GuestSearchResult {

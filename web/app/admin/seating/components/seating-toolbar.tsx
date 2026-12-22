@@ -2,6 +2,7 @@
 
 import {
   RiAddLine,
+  RiMapPin2Line,
   RiAlignItemBottomLine,
   RiCloseLine,
   RiSearchLine,
@@ -32,6 +33,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { CreateTableDialog } from "./create-table-dialog"
 import { MAX_ZOOM, MIN_ZOOM } from "./seating-canvas"
+import { NO_ZONE_LABEL } from "@/lib/zone"
+import type { ZoneDto } from "../../zones/types"
 import { SideLegend } from "./side-legend"
 
 export type ArrangeCommand =
@@ -85,6 +88,9 @@ interface SeatingToolbarProps {
   isSuperAdmin?: boolean
   selectedTableCount?: number
   onArrange?: (command: ArrangeCommand) => void
+  zones?: ZoneDto[]
+  /** Puts the selected tables in a zone; null takes them out */
+  onSetZone?: (zone: ZoneDto | null) => void
   tableSearch?: string
   onTableSearchChange?: (value: string) => void
   /** Enter in the table search: go to the next matching table */
@@ -111,6 +117,8 @@ export function SeatingToolbar({
   isSuperAdmin = false,
   selectedTableCount = 0,
   onArrange,
+  zones = [],
+  onSetZone,
   tableSearch = "",
   onTableSearchChange,
   onTableSearchNext,
@@ -169,6 +177,30 @@ export function SeatingToolbar({
         )}
       </div>
       <div className="flex items-center gap-4">
+        {isSuperAdmin && onSetZone && selectedTableCount >= 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="outline" size="sm" />}
+              aria-label={`Set zone of ${selectedTableCount} selected tables`}
+            >
+              <RiMapPin2Line />
+              Zone ({selectedTableCount})
+              <RiArrowDownSLine />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-52">
+              {zones.length === 0 && (
+                <DropdownMenuItem disabled>No zones yet. Add them on the Zones page.</DropdownMenuItem>
+              )}
+              {zones.map((z) => (
+                <DropdownMenuItem key={z.id} onClick={() => onSetZone(z)}>
+                  {z.name}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onSetZone(null)}>{NO_ZONE_LABEL}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {isSuperAdmin && onArrange && selectedTableCount >= 2 && (
           <DropdownMenu>
             <DropdownMenuTrigger

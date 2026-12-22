@@ -1,3 +1,5 @@
+import { zoneTitle } from "@/lib/zone"
+
 export interface GuestListItem {
   id: number
   rsvpId: number
@@ -9,6 +11,8 @@ export interface GuestListItem {
   rsvpStatus: string
   dietary: string | null
   tableName: string | null
+  /** Zone of the guest's table */
+  zoneName?: string | null
   /** Guests in this guest's party; 1 means it cannot be removed (delete the RSVP instead). */
   partySize: number
 }
@@ -24,6 +28,12 @@ export interface TableSeats {
   name: string
   capacity: number
   seated: number
+  zoneName?: string | null
+}
+
+/** "5 · โซน A", or just the table's name when it has no zone. */
+export function tableLabel(table: Pick<TableSeats, "name" | "zoneName">): string {
+  return table.zoneName ? `${table.name} · ${zoneTitle(table.zoneName)}` : table.name
 }
 
 /** One page from `GET /api/seating/guests`; stats and tables cover every guest, not the filter. */

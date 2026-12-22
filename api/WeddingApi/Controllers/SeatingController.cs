@@ -45,8 +45,31 @@ public class SeatingController : ControllerBase
     [Authorize(Roles = "super_admin")]
     public async Task<IActionResult> UpdateTable(int id, [FromBody] WeddingTableUpdateRequest request)
     {
-        var table = await _service.UpdateTableAsync(id, request);
-        return table is null ? NotFound() : Ok(table);
+        try
+        {
+            var table = await _service.UpdateTableAsync(id, request);
+            return table is null ? NotFound() : Ok(table);
+        }
+        catch (ArgumentException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("tables/bulk-zone")]
+    [Authorize(Roles = "super_admin")]
+    public async Task<IActionResult> BulkSetZone([FromBody] TableBulkZoneRequest request)
+    {
+        if (request.TableIds is null || request.TableIds.Count == 0)
+            return BadRequest(new { error = "Select at least one table." });
+        try
+        {
+            return Ok(new { updated = await _service.BulkSetZoneAsync(request) });
+        }
+        catch (ArgumentException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
     }
 
     [HttpPatch("tables/{id:int}/position")]

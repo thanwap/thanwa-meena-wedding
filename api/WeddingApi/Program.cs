@@ -18,6 +18,7 @@ builder.Services.AddSingleton<IStorageService, SupabaseStorageService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IRsvpService, RsvpService>();
 builder.Services.AddScoped<ISeatingService, SeatingService>();
+builder.Services.AddScoped<IZoneService, ZoneService>();
 builder.Services.AddScoped<IGuestbookService, GuestbookService>();
 builder.Services.AddScoped<IPhotoService, PhotoService>();
 builder.Services.AddSingleton<IPhotoStorage, SupabasePhotoStorage>();

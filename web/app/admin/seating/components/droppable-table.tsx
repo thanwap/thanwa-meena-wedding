@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import type { GuestDto, WeddingTableDto } from "../types"
 import { guestDisplayName, guestTableName } from "../lib/guest-name"
 import { tableBackground } from "@/lib/side-colors"
+import { zoneTitle } from "@/lib/zone"
 import { useSideColors } from "../lib/side-colors-context"
 
 interface DroppableTableProps {
@@ -87,6 +88,11 @@ export const DroppableTable = memo(function DroppableTable({
           {table.guests.length}/{table.capacity}
         </Badge>
       </div>
+      {table.zoneName && (
+        <div className="mb-1 w-full truncate text-center text-[10px] font-medium" title={zoneTitle(table.zoneName)}>
+          {zoneTitle(table.zoneName)}
+        </div>
+      )}
 
       <div
         className={`w-full flex-1 space-y-0.5 overflow-y-auto ${

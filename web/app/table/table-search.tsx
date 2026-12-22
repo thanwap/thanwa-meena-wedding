@@ -1,11 +1,14 @@
 "use client"
 
 import { useState, useEffect, useRef, useTransition } from "react"
+import { zoneTitle } from "@/lib/zone"
 import { searchTable } from "./actions"
 
 interface TableSearchResult {
   tableName: string
   guests: string[]
+  zoneName?: string | null
+  zoneDirections?: string | null
 }
 
 interface GuestSearchResult {
@@ -98,7 +101,7 @@ export function TableSearch() {
               setError(null)
             }
           }}
-          placeholder="พิมพ์ชื่อของคุณ..."
+          placeholder="พิมพ์ชื่อ..."
           className="rsvp-input w-full"
           autoComplete="off"
           autoFocus
@@ -125,12 +128,14 @@ export function TableSearch() {
 
       {/* No results */}
       {hasSearched && results && results.length === 0 && (
-        <p
-          className="mt-6 text-center font-[family-name:var(--font-thai)] text-base"
+        <div
+          className="mt-6 space-y-1 text-center font-[family-name:var(--font-thai)] text-base"
           style={{ color: "var(--c-muted)" }}
         >
-          ไม่พบชื่อของคุณในระบบ กรุณาลองใหม่
-        </p>
+          <p style={{ color: "var(--c-ink)" }}>ไม่พบชื่อนี้</p>
+          <p>ลองค้นด้วยชื่อเล่น หรือชื่อคนที่ลงทะเบียนให้</p>
+          <p>ถ้ายังไม่พบ กรุณาติดต่อผู้ดูแลโต๊ะ</p>
+        </div>
       )}
 
       {/* Results */}
@@ -161,7 +166,16 @@ export function TableSearch() {
                     style={{ color: "var(--c-blush-deep)" }}
                   >
                     {tableTitle(result.table.tableName)}
+                    {result.table.zoneName && ` · ${zoneTitle(result.table.zoneName)}`}
                   </p>
+                  {result.table.zoneDirections && (
+                    <p
+                      className="mt-1 font-[family-name:var(--font-thai)] text-base"
+                      style={{ color: "var(--c-ink)" }}
+                    >
+                      {result.table.zoneDirections}
+                    </p>
+                  )}
 
                   {/* Divider line */}
                   <div
@@ -202,7 +216,7 @@ export function TableSearch() {
                   className="mt-2 font-[family-name:var(--font-thai)] text-base"
                   style={{ color: "var(--c-muted)" }}
                 >
-                  ยังไม่ได้จัดโต๊ะ
+                  ยังไม่ได้จัดโต๊ะ กรุณาติดต่อผู้ดูแลโต๊ะ
                 </p>
               )}
             </div>

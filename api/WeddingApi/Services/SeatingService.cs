@@ -18,6 +18,7 @@ public class SeatingService : ISeatingService
     public async Task<SeatingOverviewDto> GetOverviewAsync()
     {
         var tables = await _db.WeddingTables
+            .Include(t => t.Zone)
             .Include(t => t.Guests)
                 .ThenInclude(g => g.Rsvp)
             .OrderBy(t => t.Id)
@@ -32,10 +33,16 @@ public class SeatingService : ISeatingService
 
         var elements = await _db.FloorElements.OrderBy(e => e.Id).ToListAsync();
 
+        var zones = await _db.Zones
+            .OrderBy(z => z.Name)
+            .Select(z => new ZoneDto(z.Id, z.Name, z.Directions, z.Tables.Count))
+            .ToListAsync();
+
         return new SeatingOverviewDto(
             tables.Select(ToTableDto).ToList(),
             unassigned.Select(ToGuestDto).ToList(),
-            elements.Select(ToElementDto).ToList());
+            elements.Select(ToElementDto).ToList(),
+            zones);
     }
 
     public async Task<WeddingTableDto> CreateTableAsync(WeddingTableCreateRequest request)
@@ -60,11 +67,22 @@ public class SeatingService : ISeatingService
     public async Task<WeddingTableDto?> UpdateTableAsync(int id, WeddingTableUpdateRequest request)
     {
         var table = await _db.WeddingTables
+            .Include(t => t.Zone)
             .Include(t => t.Guests)
                 .ThenInclude(g => g.Rsvp)
             .FirstOrDefaultAsync(t => t.Id == id);
         if (table is null) return null;
 
+        if (request.ZoneId == 0)
+        {
+            table.Zone = null;
+            table.ZoneId = null;
+        }
+        else if (request.ZoneId is int zoneId)
+        {
+            table.Zone = await FindZoneAsync(zoneId);
+            table.ZoneId = zoneId;
+        }
         if (request.Name is not null) table.Name = request.Name.Trim();
         if (request.Capacity.HasValue) table.Capacity = request.Capacity.Value;
         if (request.Shape is not null) table.Shape = request.Shape;
@@ -104,6 +122,29 @@ public class SeatingService : ISeatingService
 
         return true;
     }
+
+    public async Task<int> BulkSetZoneAsync(TableBulkZoneRequest request)
+    {
+        if (request.ZoneId is int zoneId) await FindZoneAsync(zoneId);
+
+        var ids = request.TableIds.Distinct().ToList();
+        var tables = await _db.WeddingTables.Where(t => ids.Contains(t.Id)).ToListAsync();
+        if (tables.Count != ids.Count)
+            throw new ArgumentException("Some tables were not found.");
+
+        var now = DateTime.UtcNow;
+        foreach (var t in tables)
+        {
+            t.ZoneId = request.ZoneId;
+            t.UpdatedAt = now;
+        }
+        await _db.SaveChangesAsync();
+        return tables.Count;
+    }
+
+    private async Task<Zone> FindZoneAsync(int id) =>
+        await _db.Zones.FirstOrDefaultAsync(z => z.Id == id)
+            ?? throw new ArgumentException($"Zone {id} not found.");
 
     public async Task<FloorElementDto> CreateElementAsync(FloorElementCreateRequest request)
     {
@@ -356,7 +397,14 @@ public class SeatingService : ISeatingService
             .Where(g => g.Name.ToLower().Contains(q) || (g.Label != null && g.Label.ToLower().Contains(q)))
             .OrderBy(g => g.RsvpId)
             .ThenBy(g => g.SortOrder)
-            .Select(g => new { Name = g.Label ?? g.Name, g.TableId, TableName = g.Table != null ? g.Table.Name : null })
+            .Select(g => new
+            {
+                Name = g.Label ?? g.Name,
+                g.TableId,
+                TableName = g.Table != null ? g.Table.Name : null,
+                ZoneName = g.Table != null && g.Table.Zone != null ? g.Table.Zone.Name : null,
+                ZoneDirections = g.Table != null && g.Table.Zone != null ? g.Table.Zone.Directions : null,
+            })
             .ToListAsync();
 
         var tableIds = matches.Where(m => m.TableId != null).Select(m => m.TableId).Distinct().ToList();
@@ -372,7 +420,7 @@ public class SeatingService : ISeatingService
             m.Name,
             m.TableName is null
                 ? null
-                : new TableSearchResultDto(m.TableName, tableMates[m.TableId].ToList())
+                : new TableSearchResultDto(m.TableName, tableMates[m.TableId].ToList(), m.ZoneName, m.ZoneDirections)
         )).ToList();
     }
 
@@ -393,7 +441,8 @@ public class SeatingService : ISeatingService
                 g.Id, g.RsvpId, g.TableId, g.Name, g.Label, g.SortOrder,
                 g.Rsvp.Name, g.Rsvp.Status, g.Rsvp.Dietary,
                 g.Table != null ? g.Table.Name : null,
-                _db.Guests.Count(x => x.RsvpId == g.RsvpId)));
+                _db.Guests.Count(x => x.RsvpId == g.RsvpId),
+                g.Table != null && g.Table.Zone != null ? g.Table.Zone.Name : null));
 
     /// <summary>Every live guest, unpaged. Used by the CSV export.</summary>
     public Task<List<GuestListItemDto>> ListGuestsAsync() =>
@@ -435,7 +484,7 @@ public class SeatingService : ISeatingService
 
         var tables = await _db.WeddingTables
             .OrderBy(t => t.Id)
-            .Select(t => new { t.Id, t.Name, t.Capacity })
+            .Select(t => new { t.Id, t.Name, t.Capacity, ZoneName = t.Zone != null ? t.Zone.Name : null })
             .ToListAsync();
 
         return new GuestPageDto
@@ -446,7 +495,7 @@ public class SeatingService : ISeatingService
             PageSize = pageSize,
             Stats = new GuestStatsDto(seatedTotal + unassigned, seatedTotal, unassigned),
             Tables = tables
-                .Select(t => new TableSeatsDto(t.Id, t.Name, t.Capacity, seated.GetValueOrDefault(t.Id)))
+                .Select(t => new TableSeatsDto(t.Id, t.Name, t.Capacity, seated.GetValueOrDefault(t.Id), t.ZoneName))
                 .ToList(),
         };
     }
@@ -561,7 +610,7 @@ public class SeatingService : ISeatingService
     {
         var guests = await ListGuestsAsync();
         var sb = new StringBuilder();
-        sb.AppendLine("Name,Label,Party,Table,Status,Dietary");
+        sb.AppendLine("Name,Label,Party,Table,Zone,Status,Dietary");
         foreach (var g in guests)
         {
             sb.AppendLine(string.Join(",",
@@ -569,6 +618,7 @@ public class SeatingService : ISeatingService
                 CsvEscape(g.Label ?? ""),
                 CsvEscape(g.RsvpName),
                 CsvEscape(g.TableName ?? ""),
+                CsvEscape(g.ZoneName ?? ""),
                 g.RsvpStatus,
                 CsvEscape(g.Dietary ?? "")));
         }
@@ -594,7 +644,8 @@ public class SeatingService : ISeatingService
     private static WeddingTableDto ToTableDto(WeddingTable t) =>
         new(t.Id, t.Name, t.Capacity, t.Shape, t.PositionX, t.PositionY,
             // Grouped by party (owner, then companions), so a party sits together in the list.
-            t.Guests.OrderBy(g => g.RsvpId).ThenBy(g => g.SortOrder).Select(ToGuestDto).ToList());
+            t.Guests.OrderBy(g => g.RsvpId).ThenBy(g => g.SortOrder).Select(ToGuestDto).ToList(),
+            t.ZoneId, t.Zone?.Name);
 
     private static FloorElementDto ToElementDto(FloorElement e) =>
         new(e.Id, e.Label, e.Shape, e.PositionX, e.PositionY, e.Width, e.Height, e.Rotation);

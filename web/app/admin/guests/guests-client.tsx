@@ -41,6 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { NO_ZONE_LABEL, zoneTitle } from "@/lib/zone"
 import { guestDisplayName, guestSubtitle } from "../seating/lib/guest-name"
 import {
   GuestLabelDialog,
@@ -49,6 +50,7 @@ import {
 import {
   guestsQuery,
   seatsLeft,
+  tableLabel,
   type GuestListItem,
   type GuestPage,
   type Party,
@@ -200,7 +202,7 @@ export function GuestsClient({
     ["unassigned", "Unassigned"],
     ...sortedTables.map((t): [string, string] => [
       String(t.id),
-      `${t.name} (${t.seated}/${t.capacity})`,
+      `${tableLabel(t)} (${t.seated}/${t.capacity})`,
     ]),
   ]
   const tableFilterItems = Object.fromEntries(tableFilterOptions)
@@ -375,7 +377,14 @@ export function GuestsClient({
                   )}
                 </TableCell>
                 <TableCell>
-                  {g.tableName ?? (
+                  {g.tableName ? (
+                    <>
+                      <div>{g.tableName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {g.zoneName ? zoneTitle(g.zoneName) : NO_ZONE_LABEL}
+                      </div>
+                    </>
+                  ) : (
                     <span className="text-muted-foreground">Unassigned</span>
                   )}
                 </TableCell>
@@ -564,7 +573,7 @@ function MoveDialog({
       const left = seatsLeft(t, moving)
       return [
         String(t.id),
-        `${t.name} — ${left} seat${left === 1 ? "" : "s"} left`,
+        `${tableLabel(t)} — ${left} seat${left === 1 ? "" : "s"} left`,
       ]
     })
   )

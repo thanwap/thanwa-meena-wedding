@@ -32,7 +32,8 @@ export async function createTable(data: {
 
 export async function updateTable(
   id: number,
-  data: { name?: string; capacity?: number; shape?: string },
+  // zoneId 0 takes the table out of its zone
+  data: { name?: string; capacity?: number; shape?: string; zoneId?: number },
 ): Promise<WeddingTableDto> {
   const res = await adminFetch(`/api/seating/tables/${id}`, {
     method: "PATCH",

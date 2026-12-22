@@ -30,6 +30,9 @@ import { guestDisplayName, guestSubtitle, guestTableName, sortByParty } from "..
 import { GuestLabelDialog } from "./guest-label-dialog"
 import { guestMatchesSearch, nextTableMatch, tableMatchesSearch } from "../lib/table-search"
 import { setGuestLabel } from "../../guests/actions"
+import { setTablesZone } from "../../zones/actions"
+import type { ZoneDto } from "../../zones/types"
+import { zoneTitle } from "@/lib/zone"
 import {
   alignTables,
   clampGroupDelta,
@@ -68,6 +71,13 @@ export function SeatingClient({
   )
   // Non-table shapes on the chart (stage, speaker…)
   const [elements, setElements] = useState<FloorElementDto[]>(initialData.elements ?? [])
+  const zones = useMemo(
+    () =>
+      [...(initialData.zones ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name, "th", { numeric: true }),
+      ),
+    [initialData.zones],
+  )
   // Add / edit element dialog. `session` changes on every opening so the form
   // starts fresh; the rest stays while the dialog animates closed.
   const [elementDialog, setElementDialog] = useState<{
@@ -226,6 +236,32 @@ export function SeatingClient({
       }),
     )
     queuePositionSave(moves)
+  }
+
+  // Selection stays, as with Arrange. Shown once saved, so there is nothing to revert.
+  function handleSetZone(zone: ZoneDto | null) {
+    const ids = [...selectedTableIds]
+    startTransition(async () => {
+      try {
+        const result = await setTablesZone(ids, zone?.id ?? null)
+        if (!result.ok) {
+          toast.error(result.error)
+          return
+        }
+        const changed = new Set(ids)
+        setTables((prev) =>
+          prev.map((t) =>
+            changed.has(t.id)
+              ? { ...t, zoneId: zone?.id ?? null, zoneName: zone?.name ?? null }
+              : t,
+          ),
+        )
+        const count = `${ids.length} table${ids.length === 1 ? "" : "s"}`
+        toast.success(zone ? `${count} set to ${zoneTitle(zone.name)}` : `${count} taken out of their zone`)
+      } catch {
+        toast.error("Failed to set the zone")
+      }
+    })
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -395,7 +431,7 @@ export function SeatingClient({
 
   function handleUpdateTable(
     id: number,
-    data: { name?: string; capacity?: number; shape?: string },
+    data: { name?: string; capacity?: number; shape?: string; zoneId?: number },
   ) {
     startTransition(async () => {
       try {
@@ -610,6 +646,8 @@ export function SeatingClient({
           isSuperAdmin={isSuperAdmin}
           selectedTableCount={selectedTableIds.size}
           onArrange={handleArrange}
+          zones={zones}
+          onSetZone={handleSetZone}
           tableSearch={tableSearch}
           onTableSearchChange={setTableSearch}
           onTableSearchNext={() => handleSearchNext("table")}
@@ -732,6 +770,11 @@ export function SeatingClient({
                           {table.guests.length}/{table.capacity}
                         </Badge>
                       </div>
+                      {table.zoneName && (
+                        <div className="mb-1 w-full truncate text-center text-[10px] font-medium">
+                          {zoneTitle(table.zoneName)}
+                        </div>
+                      )}
                       <div className={`w-full flex-1 space-y-0.5 overflow-y-auto ${isCircle ? "px-2 text-center" : ""}`}>
                         {table.guests.map((guest) => (
                           <div
@@ -796,6 +839,7 @@ export function SeatingClient({
         />
         <EditTableDialog
           table={editingTable}
+          zones={zones}
           onClose={() => setEditingTable(null)}
           onUpdateTable={handleUpdateTable}
         />

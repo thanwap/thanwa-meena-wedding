@@ -616,7 +616,7 @@ public class SeatingServiceTests
         var csv = await service.ExportGuestsCsvAsync();
         var lines = csv.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
 
-        Assert.Equal("Name,Label,Party,Table,Status,Dietary", lines[0]);
+        Assert.Equal("Name,Label,Party,Table,Zone,Status,Dietary", lines[0]);
         Assert.Equal(3, lines.Length);
         Assert.Contains(lines, l => l.StartsWith("\"Joy, Jr (1)\",พี่อ้อม,\"Joy, Jr\",T,"));
     }

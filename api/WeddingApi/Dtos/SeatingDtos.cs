@@ -22,14 +22,15 @@ public record GuestListItemDto(
     string RsvpStatus,
     string? Dietary,
     string? TableName,
-    int PartySize);
+    int PartySize,
+    string? ZoneName = null);
 
 /// <summary>Table: null or "all", "unassigned", or a table id.</summary>
 public record GuestListQuery(int Page = 1, int PageSize = 20, string? Search = null, string? Table = null);
 
 public record GuestStatsDto(int Total, int Seated, int Unassigned);
 
-public record TableSeatsDto(int Id, string Name, int Capacity, int Seated);
+public record TableSeatsDto(int Id, string Name, int Capacity, int Seated, string? ZoneName = null);
 
 /// <summary>One page of guests, plus whole-list stats and seats per table (not affected by the filter).</summary>
 public class GuestPageDto : PagedResult<GuestListItemDto>
@@ -52,12 +53,18 @@ public record WeddingTableDto(
     string Shape,
     double PositionX,
     double PositionY,
-    List<GuestDto> Guests);
+    List<GuestDto> Guests,
+    int? ZoneId = null,
+    string? ZoneName = null);
+
+/// <summary>Puts several tables in one zone; a null ZoneId takes them out of theirs.</summary>
+public record TableBulkZoneRequest(List<int> TableIds, int? ZoneId);
 
 public record SeatingOverviewDto(
     List<WeddingTableDto> Tables,
     List<GuestDto> UnassignedGuests,
-    List<FloorElementDto>? Elements = null);
+    List<FloorElementDto>? Elements = null,
+    List<ZoneDto>? Zones = null);
 
 /// <summary>Non-table shape on the chart (stage, speaker…).</summary>
 public record FloorElementDto(
@@ -93,10 +100,12 @@ public record WeddingTableCreateRequest(
     int Capacity,
     string Shape = "circle");
 
+/// <summary>Null fields are left unchanged; ZoneId 0 takes the table out of its zone.</summary>
 public record WeddingTableUpdateRequest(
     string? Name,
     int? Capacity,
-    string? Shape);
+    string? Shape,
+    int? ZoneId = null);
 
 public record WeddingTablePositionRequest(
     double PositionX,
@@ -113,7 +122,9 @@ public record GuestUpdateRequest(
 // Public DTOs (no auth required)
 public record TableSearchResultDto(
     string TableName,
-    List<string> Guests);
+    List<string> Guests,
+    string? ZoneName = null,
+    string? ZoneDirections = null);
 
 public record GuestSearchResponseDto(
     string GuestName,

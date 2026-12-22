@@ -457,9 +457,45 @@ namespace WeddingApi.Data.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ZoneId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
+                    b.HasIndex("ZoneId");
+
                     b.ToTable("wedding_tables", (string)null);
+                });
+
+            modelBuilder.Entity("WeddingApi.Entities.Zone", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Directions")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("zones", (string)null);
                 });
 
             modelBuilder.Entity("WeddingApi.Entities.Guest", b =>
@@ -480,6 +516,16 @@ namespace WeddingApi.Data.Migrations
                     b.Navigation("Table");
                 });
 
+            modelBuilder.Entity("WeddingApi.Entities.WeddingTable", b =>
+                {
+                    b.HasOne("WeddingApi.Entities.Zone", "Zone")
+                        .WithMany("Tables")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Zone");
+                });
+
             modelBuilder.Entity("WeddingApi.Entities.Rsvp", b =>
                 {
                     b.Navigation("Guests");
@@ -488,6 +534,11 @@ namespace WeddingApi.Data.Migrations
             modelBuilder.Entity("WeddingApi.Entities.WeddingTable", b =>
                 {
                     b.Navigation("Guests");
+                });
+
+            modelBuilder.Entity("WeddingApi.Entities.Zone", b =>
+                {
+                    b.Navigation("Tables");
                 });
 #pragma warning restore 612, 618
         }

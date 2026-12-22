@@ -178,7 +178,7 @@ public class SeatingGuestsApiTests : IClassFixture<CustomWebApplicationFactory>
         var bytes = await res.Content.ReadAsByteArrayAsync();
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
         var text = System.Text.Encoding.UTF8.GetString(bytes[3..]);
-        Assert.StartsWith("Name,Label,Party,Table,Status,Dietary", text);
+        Assert.StartsWith("Name,Label,Party,Table,Zone,Status,Dietary", text);
         Assert.Contains("Csv Party", text);
     }
 }

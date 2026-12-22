@@ -1,4 +1,5 @@
 import type { RsvpSide } from "@/lib/side-colors"
+import type { ZoneDto } from "../zones/types"
 
 export interface GuestDto {
   id: number
@@ -21,6 +22,8 @@ export interface WeddingTableDto {
   positionX: number
   positionY: number
   guests: GuestDto[]
+  zoneId?: number | null
+  zoneName?: string | null
 }
 
 export type FloorElementShape = "circle" | "rectangle"
@@ -51,4 +54,6 @@ export interface SeatingOverviewDto {
   unassignedGuests: GuestDto[]
   /** Missing from an API older than the floor-elements release */
   elements?: FloorElementDto[] | null
+  /** Missing from an API older than the zones release */
+  zones?: ZoneDto[] | null
 }

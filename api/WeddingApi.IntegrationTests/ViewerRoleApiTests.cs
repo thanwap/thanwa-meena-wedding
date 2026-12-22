@@ -19,6 +19,7 @@ public class ViewerRoleApiTests : IClassFixture<CustomWebApplicationFactory>
     [InlineData("/api/rsvps/stats")]
     [InlineData("/api/seating")]
     [InlineData("/api/seating/guests")]
+    [InlineData("/api/zones")]
     [InlineData("/api/guestbook/admin")]
     [InlineData("/api/photos/admin")]
     public async Task Viewer_CanRead(string path)
@@ -43,6 +44,10 @@ public class ViewerRoleApiTests : IClassFixture<CustomWebApplicationFactory>
     [InlineData("DELETE", "/api/rsvps/1")]
     [InlineData("POST", "/api/seating/tables")]
     [InlineData("DELETE", "/api/seating/tables/1")]
+    [InlineData("POST", "/api/seating/tables/bulk-zone")]
+    [InlineData("POST", "/api/zones")]
+    [InlineData("PUT", "/api/zones/1")]
+    [InlineData("DELETE", "/api/zones/1")]
     [InlineData("PATCH", "/api/seating/guests/1")]
     [InlineData("DELETE", "/api/guestbook/1")]
     [InlineData("DELETE", "/api/photos/admin/bulk")]

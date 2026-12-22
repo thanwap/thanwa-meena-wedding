@@ -30,6 +30,7 @@ import {
   getSeatingOverview,
 } from "../actions"
 import type { SeatingOverviewDto, WeddingTableDto, GuestDto } from "../types"
+import { NO_ZONE_LABEL, zoneTitle } from "@/lib/zone"
 import { guestDisplayName, matchesGuestSearch, sortByParty } from "../lib/guest-name"
 
 interface SeatingManageClientProps {
@@ -195,6 +196,9 @@ export function SeatingManageClient({ initialData, isSuperAdmin = false }: Seati
               <div className="space-y-1">
                 <CardTitle className="text-lg">{table.name}</CardTitle>
                 <div className="text-muted-foreground flex items-center gap-3 text-sm">
+                  <Badge variant={table.zoneName ? "secondary" : "outline"}>
+                    {table.zoneName ? zoneTitle(table.zoneName) : NO_ZONE_LABEL}
+                  </Badge>
                   <span>Capacity: {table.capacity}</span>
                   <Badge variant="outline">{table.shape}</Badge>
                   <span>

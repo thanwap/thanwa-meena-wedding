@@ -11,6 +11,7 @@ public class AppDbContext : DbContext
     public DbSet<Rsvp> Rsvps => Set<Rsvp>();
     public DbSet<Guest> Guests => Set<Guest>();
     public DbSet<WeddingTable> WeddingTables => Set<WeddingTable>();
+    public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<FloorElement> FloorElements => Set<FloorElement>();
     public DbSet<GuestbookEntry> GuestbookEntries => Set<GuestbookEntry>();
     public DbSet<Photo> Photos => Set<Photo>();
@@ -98,8 +99,25 @@ public class AppDbContext : DbContext
             entity.Property(e => e.UpdatedAt).IsRequired();
         });
 
+        modelBuilder.Entity<Zone>(entity =>
+        {
+            entity.ToTable("zones");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).UseIdentityColumn();
+            entity.Property(e => e.Name).HasMaxLength(50).IsRequired();
+            entity.Property(e => e.Directions).HasMaxLength(200).IsRequired(false);
+            entity.Property(e => e.CreatedAt).IsRequired();
+            entity.Property(e => e.UpdatedAt).IsRequired();
+            entity.HasIndex(e => e.Name).IsUnique();
+        });
+
         modelBuilder.Entity<WeddingTable>(entity =>
         {
+            entity.HasOne(e => e.Zone)
+                .WithMany(z => z.Tables)
+                .HasForeignKey(e => e.ZoneId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.ToTable("wedding_tables");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).UseIdentityColumn();

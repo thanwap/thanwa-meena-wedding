@@ -9,6 +9,7 @@ public interface ISeatingService
     Task<WeddingTableDto?> UpdateTableAsync(int id, WeddingTableUpdateRequest request);
     Task<bool> UpdateTablePositionAsync(int id, WeddingTablePositionRequest request);
     Task<bool> DeleteTableAsync(int id);
+    Task<int> BulkSetZoneAsync(TableBulkZoneRequest request);
     Task<FloorElementDto> CreateElementAsync(FloorElementCreateRequest request);
     Task<FloorElementDto?> UpdateElementAsync(int id, FloorElementUpdateRequest request);
     Task<bool> UpdateElementPositionAsync(int id, WeddingTablePositionRequest request);

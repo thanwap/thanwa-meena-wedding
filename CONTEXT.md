@@ -28,3 +28,13 @@ _Avoid_: Confirmed, approved
 
 **Slip** (สลิป):
 The bank app's receipt image for a Gift transfer. Seen only by the couple, and deleted by them once they no longer need it; the rest of the Transfer notice stays.
+
+### Seating
+
+**Zone** (โซน):
+A named area of the venue that tables stand in, with optional directions for walking there ("ซ้ายมือของเวที ติดทางเข้า"). A table is in at most one Zone. It says where a table is, never who sits there.
+_Avoid_: Group, section, side
+
+**Table coordinator** (ผู้ดูแลโต๊ะ):
+The one person at the venue who decides where a guest sits when the guest cannot be found or has no table yet. Bridesmaids look tables up and send such guests to them.
+_Avoid_: Admin, staff
