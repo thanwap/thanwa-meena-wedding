@@ -37,6 +37,8 @@ interface SeatingCanvasProps {
   onRotateElement?: (element: FloorElementDto, rotation: number) => void
   /** Filled with a getter for the visible area's centre, in canvas units */
   viewportCenterRef?: React.RefObject<(() => { x: number; y: number }) | null>
+  /** Filled with a function that scrolls a canvas point to the middle of the view */
+  scrollToPointRef?: React.RefObject<((point: { x: number; y: number }) => void) | null>
   onUnassignGuest: (guestId: number) => void
   onEditGuest?: (guest: GuestDto) => void
   onEditTable: (table: WeddingTableDto) => void
@@ -77,6 +79,7 @@ export function SeatingCanvas({
   onDeleteElement = noop,
   onRotateElement,
   viewportCenterRef,
+  scrollToPointRef,
   onUnassignGuest,
   onEditGuest,
   onEditTable,
@@ -123,6 +126,19 @@ export function SeatingCanvas({
       }
     }
   }, [viewportCenterRef, zoom])
+
+  useEffect(() => {
+    if (!scrollToPointRef) return
+    scrollToPointRef.current = ({ x, y }) => {
+      const el = scrollRef.current
+      if (!el) return
+      el.scrollTo({
+        left: x * zoom - el.clientWidth / 2,
+        top: y * zoom - el.clientHeight / 2,
+        behavior: "smooth",
+      })
+    }
+  }, [scrollToPointRef, zoom])
 
   // Ctrl/⌘ + wheel (and trackpad pinch) zooms around the cursor.
   // Needs a non-passive listener so the browser's page zoom can be prevented.

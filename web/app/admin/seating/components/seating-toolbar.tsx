@@ -87,9 +87,13 @@ interface SeatingToolbarProps {
   onArrange?: (command: ArrangeCommand) => void
   tableSearch?: string
   onTableSearchChange?: (value: string) => void
+  /** Enter in the table search: go to the next matching table */
+  onTableSearchNext?: () => void
   matchedTableCount?: number
   guestSearch?: string
   onGuestSearchChange?: (value: string) => void
+  /** Enter in the guest search: go to the next table with a matching guest */
+  onGuestSearchNext?: () => void
   /** Seated guests matching the guest search */
   matchedGuestCount?: number
 }
@@ -109,9 +113,11 @@ export function SeatingToolbar({
   onArrange,
   tableSearch = "",
   onTableSearchChange,
+  onTableSearchNext,
   matchedTableCount = 0,
   guestSearch = "",
   onGuestSearchChange,
+  onGuestSearchNext,
   matchedGuestCount = 0,
 }: SeatingToolbarProps) {
   const renderItem = (item: ArrangeItem) => {
@@ -143,6 +149,7 @@ export function SeatingToolbar({
           <SearchBox
             value={tableSearch}
             onChange={onTableSearchChange}
+            onNext={onTableSearchNext}
             placeholder="Search tables…"
             label="Search tables by name"
             clearLabel="Clear table search"
@@ -153,6 +160,7 @@ export function SeatingToolbar({
           <SearchBox
             value={guestSearch}
             onChange={onGuestSearchChange}
+            onNext={onGuestSearchNext}
             placeholder="Search guests…"
             label="Search seated guests by name"
             clearLabel="Clear guest search"
@@ -231,6 +239,7 @@ export function SeatingToolbar({
 function SearchBox({
   value,
   onChange,
+  onNext,
   placeholder,
   label,
   clearLabel,
@@ -238,6 +247,7 @@ function SearchBox({
 }: {
   value: string
   onChange: (value: string) => void
+  onNext?: () => void
   placeholder: string
   label: string
   clearLabel: string
@@ -253,6 +263,7 @@ function SearchBox({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") onChange("")
+            if (e.key === "Enter") onNext?.()
           }}
           placeholder={placeholder}
           aria-label={label}

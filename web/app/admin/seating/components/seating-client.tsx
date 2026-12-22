@@ -28,7 +28,7 @@ import { centeredPosition } from "../lib/floor-element"
 import { usePositionSave } from "../lib/use-position-save"
 import { guestDisplayName, guestSubtitle, guestTableName, sortByParty } from "../lib/guest-name"
 import { GuestLabelDialog } from "./guest-label-dialog"
-import { guestMatchesSearch, tableMatchesSearch } from "../lib/table-search"
+import { guestMatchesSearch, nextTableMatch, tableMatchesSearch } from "../lib/table-search"
 import { setGuestLabel } from "../../guests/actions"
 import {
   alignTables,
@@ -36,6 +36,7 @@ import {
   distributeTables,
   gridTables,
   moveTables,
+  tableSize,
 } from "../lib/table-geometry"
 import {
   createTable,
@@ -116,6 +117,29 @@ export function SeatingClient({
       ),
     [tables, tableSearch, matchedGuestIds],
   )
+  const scrollToPointRef = useRef<((point: { x: number; y: number }) => void) | null>(null)
+  // Table the last Enter in a search box went to; a new search starts over
+  const searchPosition = useRef<{ key: string; tableId: number } | null>(null)
+
+  // Enter in a search box: scroll to that box's next matching table
+  function handleSearchNext(box: "table" | "guest") {
+    const key = `${box}:${box === "table" ? tableSearch : guestSearch}`
+    const matches = tables.filter((t) =>
+      box === "table"
+        ? tableMatchesSearch(t.name, tableSearch)
+        : t.guests.some((g) => matchedGuestIds.has(g.id)),
+    )
+    const current = searchPosition.current
+    const next = nextTableMatch(matches, current?.key === key ? current.tableId : null)
+    if (!next) return
+    searchPosition.current = { key, tableId: next.id }
+    const { width, height } = tableSize(next.shape)
+    scrollToPointRef.current?.({
+      x: next.positionX + width / 2,
+      y: next.positionY + height / 2,
+    })
+  }
+
   // Canvas point picked via right-click → "Add table here"
   const [addTableAt, setAddTableAt] = useState<{ x: number; y: number } | null>(
     null,
@@ -588,9 +612,11 @@ export function SeatingClient({
           onArrange={handleArrange}
           tableSearch={tableSearch}
           onTableSearchChange={setTableSearch}
+          onTableSearchNext={() => handleSearchNext("table")}
           matchedTableCount={tableNameMatchCount}
           guestSearch={guestSearch}
           onGuestSearchChange={setGuestSearch}
+          onGuestSearchNext={() => handleSearchNext("guest")}
           matchedGuestCount={matchedGuestIds.size}
         />
         <div className="flex flex-1 overflow-hidden">
@@ -610,6 +636,7 @@ export function SeatingClient({
               tables={tables}
               zoom={zoom}
               onZoomChange={setZoom}
+              scrollToPointRef={scrollToPointRef}
               onAddTableAt={setAddTableAt}
               elements={elements}
               viewportCenterRef={viewportCenterRef}

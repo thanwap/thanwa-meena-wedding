@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { guestMatchesSearch, tableMatchesSearch } from "@/app/admin/seating/lib/table-search"
+import { guestMatchesSearch, nextTableMatch, tableMatchesSearch } from "@/app/admin/seating/lib/table-search"
 
 describe("tableMatchesSearch", () => {
   it("matches nothing for an empty or blank query", () => {
@@ -36,5 +36,31 @@ describe("guestMatchesSearch", () => {
     expect(guestMatchesSearch(joy, "สมชาย")).toBe(true)
     expect(guestMatchesSearch({ name: "Alice Smith", label: null }, " alice ")).toBe(true)
     expect(guestMatchesSearch({ name: "Alice Smith", label: null }, "bob")).toBe(false)
+  })
+})
+
+describe("nextTableMatch", () => {
+  const matches = [
+    { id: 1, name: "Table 10" },
+    { id: 2, name: "Table 2" },
+    { id: 3, name: "Table 1" },
+  ]
+
+  it("starts at the first table in natural name order", () => {
+    expect(nextTableMatch(matches, null)?.id).toBe(3)
+  })
+
+  it("steps through the matches and wraps around", () => {
+    expect(nextTableMatch(matches, 3)?.id).toBe(2)
+    expect(nextTableMatch(matches, 2)?.id).toBe(1)
+    expect(nextTableMatch(matches, 1)?.id).toBe(3)
+  })
+
+  it("starts over when the current table no longer matches", () => {
+    expect(nextTableMatch(matches, 99)?.id).toBe(3)
+  })
+
+  it("returns null when nothing matches", () => {
+    expect(nextTableMatch([], null)).toBeNull()
   })
 })
