@@ -352,20 +352,27 @@ public class SeatingService : ISeatingService
             return [];
 
         var q = trimmed.ToLower();
-        var matchingGuests = await _db.Guests
-            .Include(g => g.Table!)
-                .ThenInclude(t => t.Guests)
+        var matches = await LiveGuests()
             .Where(g => g.Name.ToLower().Contains(q) || (g.Label != null && g.Label.ToLower().Contains(q)))
-            .OrderBy(g => g.SortOrder)
+            .OrderBy(g => g.RsvpId)
+            .ThenBy(g => g.SortOrder)
+            .Select(g => new { Name = g.Label ?? g.Name, g.TableId, TableName = g.Table != null ? g.Table.Name : null })
             .ToListAsync();
 
-        return matchingGuests.Select(g => new GuestSearchResponseDto(
-            g.Label ?? g.Name,
-            g.Table is null
+        var tableIds = matches.Where(m => m.TableId != null).Select(m => m.TableId).Distinct().ToList();
+        var seated = await LiveGuests()
+            .Where(g => tableIds.Contains(g.TableId))
+            .OrderBy(g => g.RsvpId)
+            .ThenBy(g => g.SortOrder)
+            .Select(g => new { g.TableId, Name = g.Label ?? g.Name })
+            .ToListAsync();
+        var tableMates = seated.ToLookup(g => g.TableId, g => g.Name);
+
+        return matches.Select(m => new GuestSearchResponseDto(
+            m.Name,
+            m.TableName is null
                 ? null
-                : new TableSearchResultDto(
-                    g.Table.Name,
-                    g.Table.Guests.OrderBy(tg => tg.RsvpId).ThenBy(tg => tg.SortOrder).Select(tg => tg.Label ?? tg.Name).ToList())
+                : new TableSearchResultDto(m.TableName, tableMates[m.TableId].ToList())
         )).ToList();
     }
 

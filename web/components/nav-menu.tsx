@@ -10,6 +10,7 @@ const NAV_ITEMS: Array<{ id: string; label: string; th: string; href?: string }>
   { id: "details",   label: "Details",   th: "รายละเอียด" },
   { id: "dress",     label: "Dress Code",th: "การแต่งกาย" },
   { id: "rsvp",      label: "RSVP",      th: "ตอบรับ" },
+  { id: "table",     label: "Find Table", th: "ค้นหาโต๊ะ", href: "/table" },
   { id: "guestbook", label: "Guestbook", th: "ข้อความ" },
   // Hidden for now — re-enable together with GALLERY_ENABLED in app/gallery/page.tsx
   // { id: "gallery",   label: "Gallery",   th: "รูปภาพ", href: "/gallery" },

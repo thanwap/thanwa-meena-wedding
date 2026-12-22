@@ -251,6 +251,38 @@ public class SeatingServiceTests
         Assert.Equal(new[] { "A", "A (1)", "B", "B (1)" }, result.Table!.Guests);
     }
 
+    [Fact]
+    public async Task SearchGuestsAsync_SkipsGuestsOfDeletedRsvps()
+    {
+        using var db = CreateInMemoryDb();
+        var table = AddTable(db, capacity: 8);
+        await db.SaveChangesAsync();
+        AddRsvp(db, "Joy", guests: 1, tableId: table.Id);
+        AddRsvp(db, "Joy Ghost", guests: 1, tableId: table.Id, deleted: true);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var service = new SeatingService(db);
+
+        var hit = Assert.Single(await service.SearchGuestsAsync("joy"));
+
+        Assert.Equal("Joy", hit.GuestName);
+        Assert.Equal(["Joy"], hit.Table!.Guests);
+    }
+
+    [Fact]
+    public async Task SearchGuestsAsync_KeepsEachPartyTogether()
+    {
+        using var db = CreateInMemoryDb();
+        AddRsvp(db, "Joy A", guests: 2, tableId: null);
+        AddRsvp(db, "Joy B", guests: 2, tableId: null);
+        await db.SaveChangesAsync();
+        var service = new SeatingService(db);
+
+        var names = (await service.SearchGuestsAsync("joy")).Select(r => r.GuestName);
+
+        Assert.Equal(["Joy A", "Joy A (1)", "Joy B", "Joy B (1)"], names);
+    }
+
     // ── Paged list ───────────────────────────────────────────────────────────
 
     [Fact]

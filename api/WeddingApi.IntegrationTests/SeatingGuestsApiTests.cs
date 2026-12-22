@@ -65,6 +65,27 @@ public class SeatingGuestsApiTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task TableSearch_ReturnsTableWithMates_AndUnseatedGuests()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var rsvp = await CreateRsvp($"Find {tag}", 3);
+        var mate = await CreateRsvp($"Mate {tag[..4]}", 1);
+        var table = await (await _client.PostAsJsonAsync("/api/seating/tables",
+            new WeddingTableCreateRequest($"Find table {tag}", 10))).Content.ReadFromJsonAsync<WeddingTableDto>();
+        var guests = await GuestsOf(rsvp.Id);
+        var mates = await GuestsOf(mate.Id);
+        (await _client.PostAsJsonAsync("/api/seating/guests/bulk-assign",
+            new GuestBulkAssignRequest([guests[0].Id, guests[1].Id, mates[0].Id], table!.Id))).EnsureSuccessStatusCode();
+
+        var hits = await _client.GetFromJsonAsync<List<GuestSearchResponseDto>>($"/api/table/search?name=FIND%20{tag}");
+
+        Assert.Equal(guests.Select(g => g.Name), hits!.Select(h => h.GuestName));
+        Assert.Equal(table.Name, hits![0].Table!.TableName);
+        Assert.Equal([guests[0].Name, guests[1].Name, mates[0].Name], hits[0].Table!.Guests);
+        Assert.Null(hits[2].Table);
+    }
+
+    [Fact]
     public async Task Parties_ListsAttendingRsvps_WithSize()
     {
         var rsvp = await CreateRsvp($"Party {Guid.NewGuid():N}", 3);

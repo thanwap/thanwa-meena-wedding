@@ -13,6 +13,28 @@ interface GuestSearchResult {
   table: TableSearchResult | null
 }
 
+interface ResultCard {
+  names: string[]
+  table: TableSearchResult | null
+}
+
+/** One card per table: a party sitting together would otherwise repeat the same guest list. */
+function groupByTable(results: GuestSearchResult[]): ResultCard[] {
+  const cards = new Map<string, ResultCard>()
+  for (const { guestName, table } of results) {
+    const key = JSON.stringify(table)
+    const card = cards.get(key)
+    if (card) card.names.push(guestName)
+    else cards.set(key, { names: [guestName], table })
+  }
+  return [...cards.values()]
+}
+
+/** Admins may already have typed "โต๊ะ" in the table's name. */
+function tableTitle(name: string): string {
+  return name.startsWith("โต๊ะ") ? name : `โต๊ะ ${name}`
+}
+
 export function TableSearch() {
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<GuestSearchResult[] | null>(null)
@@ -26,6 +48,8 @@ export function TableSearch() {
   useEffect(() => {
     const q = query.trim()
     if (q.length < 2) return
+    // Set once the query changes, so a slow answer never replaces newer content
+    let stale = false
     const timer = setTimeout(() => {
       const cached = cache.current.get(q)
       if (cached) {
@@ -36,19 +60,26 @@ export function TableSearch() {
       }
       startTransition(async () => {
         setError(null)
-        const res = await searchTable(q)
+        // The action call itself rejects when the guest's connection drops
+        const res = await searchTable(q).catch(() => ({
+          error: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่",
+        }))
+        if ("results" in res) cache.current.set(q, res.results)
+        if (stale) return
         setHasSearched(true)
         if ("error" in res) {
           setError(res.error)
           setResults(null)
         } else {
-          cache.current.set(q, res.results)
           setResults(res.results)
           setError(null)
         }
       })
     }, 600)
-    return () => clearTimeout(timer)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
   }, [query])
 
   return (
@@ -72,7 +103,7 @@ export function TableSearch() {
           autoComplete="off"
           autoFocus
         />
-        {isPending && (
+        {isPending && query.trim().length >= 2 && (
           <span
             className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-[family-name:var(--font-thai)] text-[13px] tracking-[0.02em]"
             style={{ color: "var(--c-muted)" }}
@@ -105,7 +136,7 @@ export function TableSearch() {
       {/* Results */}
       {results && results.length > 0 && (
         <div className="mt-6 space-y-4">
-          {results.map((result, i) => (
+          {groupByTable(results).map((result, i) => (
             <div
               key={i}
               className="rounded-sm border p-5"
@@ -114,12 +145,12 @@ export function TableSearch() {
                 background: "rgba(255,255,255,0.6)",
               }}
             >
-              {/* Guest name */}
+              {/* Matching guests */}
               <p
                 className="font-[family-name:var(--font-thai)] text-base font-normal"
                 style={{ color: "var(--c-ink)" }}
               >
-                {result.guestName}
+                {result.names.join(", ")}
               </p>
 
               {result.table ? (
@@ -129,7 +160,7 @@ export function TableSearch() {
                     className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold"
                     style={{ color: "var(--c-blush-deep)" }}
                   >
-                    โต๊ะ {result.table.tableName}
+                    {tableTitle(result.table.tableName)}
                   </p>
 
                   {/* Divider line */}
@@ -156,12 +187,12 @@ export function TableSearch() {
                         className="font-[family-name:var(--font-thai)] text-base"
                         style={{
                           color:
-                            name === result.guestName
+                            result.names.includes(name)
                               ? "var(--c-sage)"
                               : "var(--c-ink-2)",
                         }}
                       >
-                        {name === result.guestName ? `● ${name}` : name}
+                        {result.names.includes(name) ? `● ${name}` : name}
                       </li>
                     ))}
                   </ul>
