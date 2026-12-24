@@ -66,8 +66,29 @@ describe("GiftNotice", () => {
 
     await screen.findByText(/ได้รับแล้ว/)
     expect(mockSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ giver: "ต้อม & แนน", amount: null, slipId: null }),
+      expect.objectContaining({ giver: "ต้อม & แนน", amount: null, slipId: null, souvenirAddress: null }),
     )
+  })
+
+  it("sends the souvenir address with its line breaks", async () => {
+    open()
+    fireEvent.change(screen.getByLabelText(/ชื่อผู้ให้/), { target: { value: "แนน" } })
+    fireEvent.change(screen.getByLabelText(/ที่อยู่รับของชำร่วย/), { target: { value: " คุณแนน\n99/1 ชลบุรี 20150\n" } })
+    fireEvent.click(screen.getByRole("button", { name: "ส่ง" }))
+
+    await waitFor(() =>
+      expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({ souvenirAddress: "คุณแนน\n99/1 ชลบุรี 20150" })),
+    )
+  })
+
+  it("says so when the address is too long, instead of cutting it", async () => {
+    open()
+    fireEvent.change(screen.getByLabelText(/ชื่อผู้ให้/), { target: { value: "แนน" } })
+    fireEvent.change(screen.getByLabelText(/ที่อยู่รับของชำร่วย/), { target: { value: "ก".repeat(501) } })
+    fireEvent.click(screen.getByRole("button", { name: "ส่ง" }))
+
+    expect(await screen.findByText(/ที่อยู่ยาวได้ไม่เกิน/)).toBeInTheDocument()
+    expect(mockSubmit).not.toHaveBeenCalled()
   })
 
   it("uploads the slip as soon as it is picked", async () => {

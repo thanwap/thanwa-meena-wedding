@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { RiAddLine, RiDeleteBinLine, RiDownload2Line, RiImageLine } from "@remixicon/react"
+import { RiAddLine, RiDeleteBinLine, RiDownload2Line, RiFileCopyLine, RiImageLine, RiMapPinLine } from "@remixicon/react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -62,6 +62,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
   const router = useRouter()
   const [notices, setNotices] = useState(initialNotices)
   const [viewing, setViewing] = useState<GiftNoticeDto | null>(null)
+  const [addressOf, setAddressOf] = useState<GiftNoticeDto | null>(null)
   const [deleting, setDeleting] = useState<GiftNoticeDto | null>(null)
   const [wipeOpen, setWipeOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
@@ -98,6 +99,15 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
   function openSlip(notice: GiftNoticeDto) {
     if (Date.now() - loadedAt.current > SLIP_URL_TTL_MS) router.refresh()
     setViewing(notice)
+  }
+
+  async function copyAddress(address: string) {
+    try {
+      await navigator.clipboard.writeText(address)
+      toast.success("Address copied.")
+    } catch {
+      toast.error("Couldn't copy. Select the address and copy it by hand.")
+    }
   }
 
   async function confirmDelete() {
@@ -164,6 +174,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
                 <TableHead>Transferred (Bangkok)</TableHead>
                 <TableHead className="w-36">Amount (฿)</TableHead>
                 <TableHead>Slip</TableHead>
+                <TableHead>Souvenir address</TableHead>
                 <TableHead className="text-center">Verified</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
@@ -171,7 +182,7 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
             <TableBody>
               {notices.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-muted-foreground py-12 text-center">
+                  <TableCell colSpan={8} className="text-muted-foreground py-12 text-center">
                     No gifts yet. Guests send transfer notices from the gift section under the PromptPay QR, or use Add gift.
                   </TableCell>
                 </TableRow>
@@ -205,6 +216,16 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
                       {n.hasSlip ? (
                         <Button variant="ghost" size="sm" onClick={() => openSlip(n)}>
                           <RiImageLine />
+                          View
+                        </Button>
+                      ) : (
+                        <span className="text-muted-foreground text-sm">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {n.souvenirAddress ? (
+                        <Button variant="ghost" size="sm" onClick={() => setAddressOf(n)} aria-label={`Souvenir address: ${n.giver}`}>
+                          <RiMapPinLine />
                           View
                         </Button>
                       ) : (
@@ -258,6 +279,24 @@ export function GiftsTable({ data }: { data: GiftNoticePage }) {
           ) : (
             <p className="text-muted-foreground text-sm">Loading slip…</p>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={addressOf !== null} onOpenChange={(open) => !open && setAddressOf(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Souvenir address</DialogTitle>
+            <DialogDescription>From {addressOf?.giver}</DialogDescription>
+          </DialogHeader>
+          <p className="max-h-[60vh] overflow-y-auto text-sm leading-relaxed break-words whitespace-pre-wrap select-text">
+            {addressOf?.souvenirAddress}
+          </p>
+          <DialogFooter>
+            <Button onClick={() => addressOf?.souvenirAddress && copyAddress(addressOf.souvenirAddress)}>
+              <RiFileCopyLine />
+              Copy address
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

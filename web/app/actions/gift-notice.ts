@@ -8,6 +8,8 @@ export interface GiftNoticeInput {
   transferredAt: string
   amount: number | null
   slipId: string | null
+  /** Where to post a souvenir; null when the guest left it blank */
+  souvenirAddress: string | null
 }
 
 export async function submitGiftNotice(

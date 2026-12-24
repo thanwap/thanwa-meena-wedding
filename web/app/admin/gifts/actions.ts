@@ -15,6 +15,8 @@ export interface GiftNoticeDto {
   verified: boolean
   createdAt: string
   type: GiftType
+  /** Name, address and phone as the guest typed them; null when not given */
+  souvenirAddress: string | null
 }
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string }

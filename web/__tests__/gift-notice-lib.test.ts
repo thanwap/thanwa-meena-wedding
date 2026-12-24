@@ -48,7 +48,7 @@ describe("parseAmount", () => {
 
 describe("validateNotice", () => {
   const now = new Date("2026-12-26T08:00:00Z")
-  const ok = { giver: "ต้อม & แนน", time: "2026-12-26T14:55", amount: "" }
+  const ok = { giver: "ต้อม & แนน", time: "2026-12-26T14:55", amount: "", address: "" }
 
   it("passes with giver and time only", () => {
     expect(validateNotice(ok, now)).toEqual({})
@@ -69,6 +69,16 @@ describe("validateNotice", () => {
 
   it("flags a bad amount", () => {
     expect(validateNotice({ ...ok, amount: "หนึ่งพัน" }, now).amount).toBeDefined()
+  })
+})
+
+describe("validateNotice address", () => {
+  const now = new Date("2026-12-26T08:00:00Z")
+  const fields = (address: string) => ({ giver: "ต้อม", time: "2026-12-26T14:55", amount: "", address })
+
+  it("allows up to the limit and flags anything longer", () => {
+    expect(validateNotice(fields("ก".repeat(500)), now)).toEqual({})
+    expect(validateNotice(fields("ก".repeat(501)), now).address).toBeDefined()
   })
 })
 

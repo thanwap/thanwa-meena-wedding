@@ -53,6 +53,7 @@ function GiftNoticeDialog({ onClose }: { onClose: () => void }) {
     // Most guests fill this in right after transferring, so "now" is usually right as is
     time: toBangkokInput(new Date()),
     amount: "",
+    address: "",
   }))
   const [errors, setErrors] = useState<NoticeErrors>({})
   const [slip, setSlip] = useState<Slip>({ status: "none" })
@@ -164,6 +165,7 @@ function GiftNoticeDialog({ onClose }: { onClose: () => void }) {
         transferredAt: fromBangkokInput(fields.time)!.toISOString(),
         amount: parseAmount(fields.amount),
         slipId,
+        souvenirAddress: fields.address.trim() || null,
       })
       if (result.success) setSent(true)
       else setSendError(result.error)
@@ -322,6 +324,27 @@ function GiftNoticeDialog({ onClose }: { onClose: () => void }) {
                       </label>
                     ) : (
                       <SlipRow slip={slip} onRemove={clearSlip} onRetry={() => fileRef.current?.click()} disabled={sending} />
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="gn-address" className={LABEL}>ที่อยู่รับของชำร่วย (ไม่บังคับ)</label>
+                    {/* No maxLength: it would silently cut the end off a pasted address */}
+                    <textarea
+                      id="gn-address"
+                      className={`${PICKER} block resize-none leading-relaxed placeholder:text-[var(--c-muted)] placeholder:opacity-70`}
+                      rows={4}
+                      value={fields.address}
+                      onChange={(e) => setField("address", e.target.value)}
+                      placeholder="ชื่อผู้รับ ที่อยู่ รหัสไปรษณีย์ และเบอร์โทร"
+                      disabled={sending}
+                      aria-invalid={Boolean(errors.address)}
+                      aria-describedby={errors.address ? "gn-address-error" : "gn-address-hint"}
+                    />
+                    {fieldError("gn-address-error", errors.address) ?? (
+                      <p id="gn-address-hint" className="mt-1.5 font-[family-name:var(--font-thai)] text-[13px] leading-relaxed text-[var(--c-muted)] opacity-90">
+                        ถ้าสะดวก ฝากที่อยู่ไว้ เราจะส่งของชำร่วยไปให้
+                      </p>
                     )}
                   </div>
                 </div>

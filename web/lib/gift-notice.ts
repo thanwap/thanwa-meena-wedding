@@ -4,6 +4,7 @@ import { compressToBlob } from "@/lib/image-compress"
 export const SLIP_MAX_EDGE = 1600
 export const SLIP_QUALITY = 0.8
 export const GIVER_MAX = 120
+export const ADDRESS_MAX = 500
 export const AMOUNT_MAX = 10_000_000
 /** Phone clocks drift — matches the API's allowance. */
 const CLOCK_SKEW_MS = 10 * 60 * 1000
@@ -58,6 +59,7 @@ export interface NoticeFields {
   giver: string
   time: string
   amount: string
+  address: string
 }
 
 export type NoticeErrors = Partial<Record<keyof NoticeFields, string>>
@@ -73,5 +75,6 @@ export function validateNotice(fields: NoticeFields, now = new Date()): NoticeEr
   else if (time.getTime() > now.getTime() + CLOCK_SKEW_MS) errors.time = "เวลาที่โอนต้องไม่เกินเวลาปัจจุบัน"
 
   if (Number.isNaN(parseAmount(fields.amount))) errors.amount = "ใส่ยอดเป็นตัวเลข เช่น 1000 หรือ 1,500.50"
+  if (fields.address.trim().length > ADDRESS_MAX) errors.address = `ที่อยู่ยาวได้ไม่เกิน ${ADDRESS_MAX} ตัวอักษร`
   return errors
 }
