@@ -1,6 +1,11 @@
 namespace WeddingApi.Dtos;
 
-public record GiftNoticeCreateRequest(string? Giver, DateTimeOffset? TransferredAt, decimal? Amount, Guid? SlipId);
+public record GiftNoticeCreateRequest(
+    string? Giver,
+    DateTimeOffset? TransferredAt,
+    decimal? Amount,
+    Guid? SlipId,
+    string? SouvenirAddress = null);
 
 /// <summary>An admin's own entry — cash in an envelope, or a transfer nobody sent a notice for.</summary>
 public record GiftNoticeManualCreateRequest(
@@ -27,7 +32,8 @@ public record GiftNoticeDto(
     string? SlipUrl,
     bool Verified,
     DateTime CreatedAt,
-    string Type
+    string Type,
+    string? SouvenirAddress
 );
 
 /// <summary>Whole-list figures for the cards above the table, not just the page shown.</summary>

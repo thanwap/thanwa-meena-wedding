@@ -11,7 +11,7 @@ Money a guest sends to the couple through the PromptPay QR on the site instead o
 _Avoid_: Payment, donation
 
 **Transfer notice** (แจ้งการโอน):
-A guest's own record of a Gift transfer: who it is from and when it was sent, optionally with the amount and the slip.
+A guest's own record of a Gift transfer: who it is from and when it was sent, optionally with the amount, the slip and a Souvenir address.
 _Avoid_: Payment confirmation, receipt
 
 **Giver** (ผู้ให้):
@@ -28,6 +28,9 @@ _Avoid_: Confirmed, approved
 
 **Slip** (สลิป):
 The bank app's receipt image for a Gift transfer. Seen only by the couple, and deleted by them once they no longer need it; the rest of the Transfer notice stays.
+
+**Souvenir address** (ที่อยู่รับของชำร่วย):
+Where a guest asks the couple to post their souvenir: recipient, address and phone in the guest's own words. Optional, and seen only by the couple.
 
 ### Seating
 

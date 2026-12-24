@@ -13,6 +13,7 @@ namespace WeddingApi.Services;
 public class GiftNoticeService : IGiftNoticeService
 {
     public const int GiverMaxLength = 120;
+    public const int SouvenirAddressMaxLength = 500;
     public const decimal AmountMax = 10_000_000m;
     /// <summary>The browser shrinks slips to 1600px; anything far beyond that wasn't made by the site.</summary>
     public const int SlipMaxEdge = 4000;
@@ -68,6 +69,7 @@ public class GiftNoticeService : IGiftNoticeService
         ValidateNotFuture(transferredAt);
 
         ValidateAmount(request.Amount);
+        var souvenirAddress = ValidateSouvenirAddress(request.SouvenirAddress);
 
         var notice = new GiftNotice
         {
@@ -78,6 +80,7 @@ public class GiftNoticeService : IGiftNoticeService
             SlipPath = request.SlipId is { } slipId ? SlipPath(slipId) : null,
             // Guests only ever send transfers; cash is entered by the couple
             Type = GiftTypes.Transfer,
+            SouvenirAddress = souvenirAddress,
             CreatedAt = _time.GetUtcNow().UtcDateTime,
         };
         _db.GiftNotices.Add(notice);
@@ -206,7 +209,7 @@ public class GiftNoticeService : IGiftNoticeService
             .ToListAsync(ct);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Giver,Type,TransferredAt,Amount,Verified,HasSlip,SubmittedAt");
+        sb.AppendLine("Giver,Type,TransferredAt,Amount,Verified,HasSlip,SubmittedAt,SouvenirAddress");
         foreach (var n in notices)
         {
             sb.AppendLine(string.Join(",",
@@ -216,7 +219,8 @@ public class GiftNoticeService : IGiftNoticeService
                 n.Amount?.ToString("0.##", CultureInfo.InvariantCulture) ?? "",
                 n.Verified ? "yes" : "no",
                 n.SlipPath is not null ? "yes" : "no",
-                BangkokTime(n.CreatedAt)));
+                BangkokTime(n.CreatedAt),
+                CsvEscape(n.SouvenirAddress ?? "")));
         }
         return sb.ToString();
     }
@@ -231,6 +235,17 @@ public class GiftNoticeService : IGiftNoticeService
         if (giver.Length > GiverMaxLength)
             throw new ArgumentException($"Giver must be {GiverMaxLength} characters or fewer");
         return giver;
+    }
+
+    /// <summary>Optional: blank is stored as null. Line breaks stay, as they are part of an address.</summary>
+    private static string? ValidateSouvenirAddress(string? raw)
+    {
+        // Browsers count a line break as one character, so count it the same way here
+        var address = GuestText.Clean(raw).Replace("\r\n", "\n");
+        if (!GuestText.HasVisibleText(address)) return null;
+        if (address.Length > SouvenirAddressMaxLength)
+            throw new ArgumentException($"Address must be {SouvenirAddressMaxLength} characters or fewer");
+        return address;
     }
 
     private void ValidateNotFuture(DateTimeOffset at)
@@ -271,5 +286,6 @@ public class GiftNoticeService : IGiftNoticeService
         slipUrl,
         n.Verified,
         DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc),
-        n.Type);
+        n.Type,
+        n.SouvenirAddress);
 }

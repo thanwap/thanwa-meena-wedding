@@ -298,6 +298,11 @@ public class AppDbContext : DbContext
                 .IsRequired()
                 .HasDefaultValue(GiftTypes.Transfer);
 
+            entity.Property(e => e.SouvenirAddress)
+                .HasColumnName("souvenir_address")
+                .HasMaxLength(500)
+                .IsRequired(false);
+
             entity.Property(e => e.CreatedAt)
                 .HasColumnName("created_at")
                 .IsRequired()

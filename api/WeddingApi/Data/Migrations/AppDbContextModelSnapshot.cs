@@ -143,6 +143,11 @@ namespace WeddingApi.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("slip_path");
 
+                    b.Property<string>("SouvenirAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("souvenir_address");
+
                     b.Property<DateTime>("TransferredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("transferred_at");

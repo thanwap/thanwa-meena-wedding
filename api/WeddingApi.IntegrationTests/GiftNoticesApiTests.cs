@@ -69,6 +69,20 @@ public class GiftNoticesApiTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Notice_WithAddress_OnlyAdminReadsItBack()
+    {
+        var giver = $"แนน {Guid.NewGuid():N}";
+        const string address = "คุณแนน\n99/1 ชลบุรี 20150\n0812345678";
+
+        var res = await _client.PostAsJsonAsync("/api/gift-notices",
+            new GiftNoticeCreateRequest(giver, DateTimeOffset.UtcNow, null, null, address));
+
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        Assert.DoesNotContain("address", await res.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(address, (await FindAsync(giver)).SouvenirAddress);
+    }
+
+    [Fact]
     public async Task Notice_InTheFuture_Returns400()
     {
         var res = await PostNoticeAsync("ต้อม", DateTimeOffset.UtcNow.AddDays(1));

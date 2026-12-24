@@ -12,6 +12,8 @@ public class GiftNotice
     public bool Verified { get; set; }
     /// <summary><see cref="GiftTypes.Transfer"/> or <see cref="GiftTypes.Cash"/>.</summary>
     public string Type { get; set; } = GiftTypes.Transfer;
+    /// <summary>Where to post a souvenir (name, address, phone) in the guest's own words; null when not given.</summary>
+    public string? SouvenirAddress { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

@@ -378,6 +378,48 @@ public class GiftNoticeServiceTests
         Assert.StartsWith("\"'=HYPERLINK(\"\"x\"\")\",transfer,2026-12-26 14:32,", row);
     }
 
+    // ── Souvenir address ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Create_KeepsAddressLineBreaks_AndTrims()
+    {
+        await CreateService().CreateAsync(Valid() with { SouvenirAddress = "  คุณแนน\r\n99/1 ชลบุรี 20150\n0812345678 \n" });
+
+        Assert.Equal("คุณแนน\n99/1 ชลบุรี 20150\n0812345678", (await _db.GiftNotices.SingleAsync()).SouvenirAddress);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \n ")]
+    [InlineData("\u200B")]
+    public async Task Create_BlankAddress_StoresNull(string? address)
+    {
+        await CreateService().CreateAsync(Valid() with { SouvenirAddress = address });
+
+        Assert.Null((await _db.GiftNotices.SingleAsync()).SouvenirAddress);
+    }
+
+    [Fact]
+    public async Task Create_AddressLength_IsCappedAt500()
+    {
+        await CreateService().CreateAsync(Valid() with { SouvenirAddress = new string('ก', 500) });
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            CreateService().CreateAsync(Valid() with { SouvenirAddress = new string('ก', 501) }));
+    }
+
+    [Fact]
+    public async Task ExportCsv_QuotesMultiLineAddress_AndDefusesFormulas()
+    {
+        await CreateService().CreateAsync(Valid() with { SouvenirAddress = "=1+1\nชลบุรี" });
+
+        var csv = await CreateService().ExportCsvAsync();
+
+        Assert.Contains(",SubmittedAt,SouvenirAddress", csv);
+        Assert.Contains(",\"'=1+1\nชลบุรี\"", csv);
+    }
+
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
